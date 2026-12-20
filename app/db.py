@@ -62,6 +62,16 @@ class Database:
                     created_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'user', created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS telegram_links (
+                    telegram_id INTEGER PRIMARY KEY,
+                    user_id TEXT NOT NULL UNIQUE REFERENCES users(id)
+                );
+
                 CREATE TABLE IF NOT EXISTS user_profiles (
                     user_id TEXT PRIMARY KEY,
                     data_json TEXT NOT NULL,

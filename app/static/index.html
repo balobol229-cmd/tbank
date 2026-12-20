@@ -7,6 +7,25 @@
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body class="swiper-open">
+  <dialog id="mini-auth" aria-labelledby="mini-title">
+    <div class="match-pill">🐾 Дай Лапу</div>
+    <h2 id="mini-title">Регистрация</h2>
+    <p id="mini-info">Проверяем вход через Telegram…</p>
+    <form id="mini-form" hidden>
+      <label>Электронная почта
+        <input name="email" type="email" autocomplete="email" placeholder="name@example.com" required>
+      </label>
+      <label>Пароль
+        <input name="password" type="password" autocomplete="new-password" minlength="6" placeholder="От 6 символов" required>
+      </label>
+      <label id="mini-confirm">Повтори пароль
+        <input name="confirmation" type="password" autocomplete="new-password" required>
+      </label>
+      <p role="alert" id="mini-error"></p>
+      <button class="btn-primary" type="submit">Создать аккаунт</button>
+      <button class="btn-secondary" type="button" id="mini-mode">Уже есть аккаунт? Войти</button>
+    </form>
+  </dialog>
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">🐾</div>

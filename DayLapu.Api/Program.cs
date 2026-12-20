@@ -134,6 +134,36 @@ string IssueToken(string userId)
     return token;
 }
 
+string? SessionUser(HttpRequest request)
+{
+    var header = request.Headers.Authorization.ToString();
+    return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+        && authTokens.TryGetValue(header[7..].Trim(), out var id) ? id : null;
+}
+
+void RequireOwner(HttpRequest request, string? id)
+{
+    if (id?.StartsWith("usr_", StringComparison.Ordinal) == true && SessionUser(request) != id)
+        throw new UnauthorizedAccessException("Войди в свой аккаунт.");
+}
+
+app.MapPost("/api/auth/telegram", (TelegramLaunch launch, HttpRequest request) =>
+{
+    var secret = builder.Configuration["MINI_BOT_TOKEN"];
+    if (string.IsNullOrWhiteSpace(secret))
+        return Results.Json(new { detail = "Вход через Telegram пока не настроен." }, statusCode: 503);
+    if (launch.VerifiedId(secret) is not long tg)
+        return Results.Json(new { detail = "Открой приложение заново из Telegram." }, statusCode: 401);
+    var current = SessionUser(request);
+    if (request.Headers.ContainsKey("Authorization") && current == null)
+        return Results.Unauthorized();
+    var id = db.TelegramAccount(tg, current);
+    if (id == null) return Results.Ok(new { status = "unlinked" });
+    var user = db.GetUserById(id);
+    if (user == null) return Results.Unauthorized();
+    return Results.Ok(new { status = "ok", token = IssueToken(id), user });
+});
+
 // Auth endpoints
 app.MapPost("/api/auth/register", (RegisterRequest req) =>
 {
@@ -231,22 +261,28 @@ app.MapGet("/api/kaggle-report", () =>
     });
 });
 
-app.MapGet("/api/profile/{userId}", (string userId) => Results.Ok(recommender.GetProfile(userId)));
-
-app.MapPut("/api/profile/{userId}", (string userId, UserProfile profile) =>
+app.MapGet("/api/profile/{userId}", (HttpRequest request, string userId) =>
 {
+    RequireOwner(request, userId);
+    return Results.Ok(recommender.GetProfile(userId));
+});
+
+app.MapPut("/api/profile/{userId}", (HttpRequest request, string userId, UserProfile profile) =>
+{
+    RequireOwner(request, userId);
     if (profile.HoursAway < 0 || profile.HoursAway > 12 || profile.ActivityLevel < 1 || profile.ActivityLevel > 5)
         return ValidationError("Некорректные параметры профиля.");
     return Results.Ok(recommender.UpdateProfile(userId, profile));
 });
 
-app.MapGet("/api/recommendations", (
+app.MapGet("/api/recommendations", (HttpRequest request,
     string user_id = "demo_user",
     string mode = "fair",
     double alpha = 0.35,
     double beta = 0.14,
     int limit = 10) =>
 {
+    RequireOwner(request, user_id);
     var safeMode = mode == "baseline" ? "baseline" : "fair";
     var safeAlpha = Math.Clamp(alpha, 0.0, 1.0);
     var safeBeta = Math.Clamp(beta, 0.0, 0.5);
@@ -254,8 +290,9 @@ app.MapGet("/api/recommendations", (
     return Results.Ok(recommender.Recommend(user_id, safeMode, safeAlpha, safeBeta, safeLimit));
 });
 
-app.MapPost("/api/swipe", (SwipeRequest payload) =>
+app.MapPost("/api/swipe", (HttpRequest request, SwipeRequest payload) =>
 {
+    RequireOwner(request, payload.UserId);
     if (string.IsNullOrWhiteSpace(payload.PetId))
         return ValidationError("Не указан идентификатор питомца.");
     if (payload.Action is not ("like" or "dislike" or "help"))
@@ -263,8 +300,9 @@ app.MapPost("/api/swipe", (SwipeRequest payload) =>
     return Results.Ok(recommender.RecordSwipe(payload.UserId, payload.PetId, payload.Action));
 });
 
-app.MapPost("/api/session/reset", (string user_id = "demo_user") =>
+app.MapPost("/api/session/reset", (HttpRequest request, string user_id = "demo_user") =>
 {
+    RequireOwner(request, user_id);
     var profile = recommender.ResetSession(user_id);
     return Results.Ok(new { status = "reset", user_id, profile });
 });
@@ -439,10 +477,15 @@ app.MapPost("/api/simulate", (SimulationRequest payload) =>
     return Results.Ok(AbSimulator.Run(recommender, nUsers, swipes, alpha, beta));
 });
 
-app.MapGet("/api/matches/{userId}", (string userId) => Results.Ok(recommender.GetMatches(userId)));
-
-app.MapGet("/api/applications", (string? user_id = null, string? status = null) =>
+app.MapGet("/api/matches/{userId}", (HttpRequest request, string userId) =>
 {
+    RequireOwner(request, userId);
+    return Results.Ok(recommender.GetMatches(userId));
+});
+
+app.MapGet("/api/applications", (HttpRequest request, string? user_id = null, string? status = null) =>
+{
+    RequireOwner(request, user_id);
     var allApps = recommender.ListApplications(user_id, null);
     var filtered = recommender.ListApplications(user_id, status);
     return Results.Ok(new
@@ -460,7 +503,11 @@ app.MapPost("/api/applications/{applicationId}/decision", (string applicationId,
     return Results.Ok(recommender.DecideApplication(applicationId, payload.Decision, payload.Feedback ?? ""));
 });
 
-app.MapGet("/api/chats/{userId}", (string userId) => Results.Ok(new { items = recommender.ListChats(userId) }));
+app.MapGet("/api/chats/{userId}", (HttpRequest request, string userId) =>
+{
+    RequireOwner(request, userId);
+    return Results.Ok(new { items = recommender.ListChats(userId) });
+});
 
 app.MapPost("/api/chats/{applicationId}/messages", (string applicationId, SendMessageRequest payload) =>
 {
@@ -469,6 +516,10 @@ app.MapPost("/api/chats/{applicationId}/messages", (string applicationId, SendMe
     return Results.Ok(recommender.SendChatMessage(applicationId, payload.Sender, payload.Text));
 });
 
-app.MapGet("/api/taste-portrait/{userId}", (string userId) => Results.Ok(recommender.BuildTastePortrait(userId)));
+app.MapGet("/api/taste-portrait/{userId}", (HttpRequest request, string userId) =>
+{
+    RequireOwner(request, userId);
+    return Results.Ok(recommender.BuildTastePortrait(userId));
+});
 
 app.Run();

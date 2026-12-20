@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.accounts import require_owner, router as accounts_router
 from app.db import Database
 from app.ml.recommender import FairPetRecommender
 from app.ml.simulator import run_ab_simulation
@@ -48,6 +49,8 @@ if CHARTS_DIR.exists():
     app.mount("/artifacts-charts", StaticFiles(directory=str(CHARTS_DIR)), name="artifacts_charts")
 
 db = Database()
+app.state.db = db
+app.include_router(accounts_router)
 recommender = FairPetRecommender(db=db)
 
 
@@ -143,23 +146,26 @@ def get_kaggle_report() -> dict:
 
 
 @app.get("/api/profile/{user_id}", response_model=UserProfile)
-def get_profile(user_id: str) -> UserProfile:
+def get_profile(request: Request, user_id: str) -> UserProfile:
+    require_owner(request, user_id)
     return recommender.get_or_create_session(user_id).profile
 
 
 @app.put("/api/profile/{user_id}", response_model=UserProfile)
-def update_profile(user_id: str, profile: UserProfile) -> UserProfile:
+def update_profile(request: Request, user_id: str, profile: UserProfile) -> UserProfile:
+    require_owner(request, user_id)
     return recommender.update_profile(user_id, profile)
 
 
 @app.get("/api/recommendations", response_model=RecommendationsResponse)
-def get_recommendations(
+def get_recommendations(request: Request,
     user_id: str = Query(default="demo_user"),
     mode: RecModeType = Query(default="fair"),
     alpha: float = Query(default=0.35, ge=0.0, le=1.0),
     beta: float = Query(default=0.14, ge=0.0, le=0.5),
     limit: int = Query(default=10, ge=1, le=30),
 ) -> RecommendationsResponse:
+    require_owner(request, user_id)
     return recommender.recommend(
         user_id=user_id,
         mode=mode,
@@ -170,7 +176,8 @@ def get_recommendations(
 
 
 @app.post("/api/swipe", response_model=SwipeResponse)
-def swipe_pet(payload: SwipeRequest) -> SwipeResponse:
+def swipe_pet(request: Request, payload: SwipeRequest) -> SwipeResponse:
+    require_owner(request, payload.user_id)
     try:
         return recommender.record_swipe(
             user_id=payload.user_id,
@@ -182,7 +189,8 @@ def swipe_pet(payload: SwipeRequest) -> SwipeResponse:
 
 
 @app.post("/api/session/reset")
-def reset_session(user_id: str = Query(default="demo_user")) -> dict:
+def reset_session(request: Request, user_id: str = Query(default="demo_user")) -> dict:
+    require_owner(request, user_id)
     session = recommender.reset_session(user_id)
     return {
         "status": "reset",
@@ -338,15 +346,17 @@ def simulate_ab(payload: SimulationRequest) -> SimulationResult:
 
 
 @app.get("/api/matches/{user_id}")
-def get_matches(user_id: str) -> dict:
+def get_matches(request: Request, user_id: str) -> dict:
+    require_owner(request, user_id)
     return recommender.get_matches(user_id)
 
 
 @app.get("/api/applications")
-def list_applications(
+def list_applications(request: Request,
     user_id: str | None = Query(default=None),
     status: str | None = Query(default=None),
 ) -> dict:
+    require_owner(request, user_id)
     all_apps = recommender.list_applications(user_id=user_id, status=None)
     filtered = recommender.list_applications(user_id=user_id, status=status)
     return {
@@ -369,7 +379,8 @@ def decide_application(application_id: str, payload: OwnerDecisionRequest) -> Ap
 
 
 @app.get("/api/chats/{user_id}")
-def list_chats(user_id: str) -> dict:
+def list_chats(request: Request, user_id: str) -> dict:
+    require_owner(request, user_id)
     chats = recommender.list_chats(user_id)
     return {"items": [c.model_dump() for c in chats]}
 
@@ -389,5 +400,6 @@ def send_chat_message(application_id: str, payload: SendMessageRequest) -> ChatM
 
 
 @app.get("/api/taste-portrait/{user_id}", response_model=TastePortraitResponse)
-def get_taste_portrait(user_id: str) -> TastePortraitResponse:
+def get_taste_portrait(request: Request, user_id: str) -> TastePortraitResponse:
+    require_owner(request, user_id)
     return recommender.build_taste_portrait(user_id)

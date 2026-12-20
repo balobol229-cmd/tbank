@@ -205,6 +205,8 @@ public sealed class FairPetRecommender
         if (!_sessions.TryGetValue(userId, out var session))
         {
             session = new UserSessionState { Profile = new UserProfile { UserId = userId } };
+            if (userId.StartsWith("usr_", StringComparison.Ordinal))
+                _db.SaveProfile(session.Profile);
             _sessions[userId] = session;
         }
         return session;

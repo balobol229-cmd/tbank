@@ -2176,3 +2176,27 @@ body.swiper-open {
     grid-template-columns: 1fr;
   }
 }
+
+#mini-auth {
+  width: min(420px, 94vw);
+  max-height: 92dvh;
+  margin: auto;
+  padding: clamp(18px, 5vw, 30px);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 16px 70px #11282230;
+}
+#mini-auth::backdrop { background: #10251fc2; backdrop-filter: blur(8px); }
+#mini-auth h2 { margin: 14px 0 6px; }
+#mini-info { color: var(--muted); line-height: 1.45; }
+#mini-form:not([hidden]) { display: grid; gap: 14px; margin-top: 20px; }
+#mini-form label:not([hidden]) { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+#mini-form input { width: 100%; padding: 13px; font-size: 16px; border: 1px solid var(--border); border-radius: 12px; }
+#mini-form input:focus { outline: 2px solid #1d8a7e; }
+#mini-form button { min-height: 46px; }
+#mini-error { color: #a43523; margin: 0; }
+#mini-error:empty, .mini-app #open-auth-btn { display: none; }
+.mini-app #catalog-open-swiper-btn { width: 100%; min-height: 48px; font-size: 17px; }
+.mini-app .pet-card-container { touch-action: pan-y; }

@@ -82,6 +82,11 @@ public sealed class DatabaseService
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS telegram_links (
+                telegram_id INTEGER PRIMARY KEY,
+                user_id TEXT NOT NULL UNIQUE REFERENCES users(id)
+            );
+
             CREATE TABLE IF NOT EXISTS user_profiles (
                 user_id TEXT PRIMARY KEY,
                 data_json TEXT NOT NULL,
@@ -503,6 +508,24 @@ public sealed class DatabaseService
             Email = r.GetString(2),
             Role = r.GetString(4),
         };
+    }
+
+    public string? TelegramAccount(long telegramId, string? userId)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.Parameters.AddWithValue("$tg", telegramId);
+        if (userId != null)
+        {
+            cmd.CommandText = "INSERT OR IGNORE INTO telegram_links(telegram_id,user_id) VALUES ($tg,$uid)";
+            cmd.Parameters.AddWithValue("$uid", userId);
+            cmd.ExecuteNonQuery();
+        }
+        cmd.CommandText = "SELECT user_id FROM telegram_links WHERE telegram_id=$tg";
+        var linked = cmd.ExecuteScalar() as string;
+        if (userId != null && linked != userId)
+            throw new InvalidOperationException("Этот аккаунт уже связан с другим профилем.");
+        return linked;
     }
 
     public AuthUserDto? GetUserById(string userId)

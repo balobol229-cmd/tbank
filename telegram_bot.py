@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlencode
 
 import httpx
 
@@ -52,6 +54,84 @@ def main_menu_keyboard() -> dict:
     if WEBAPP_URL.startswith("https://"):
         rows.append([{"text": "🌐 Открыть платформу «Дай Лапу»", "url": WEBAPP_URL}])
     return {"inline_keyboard": rows}
+
+
+SPECIES = {"Кошку": "cat", "Собаку": "dog", "Попугая": "parrot",
+           "Кролика": "rabbit", "Грызуна": "rodent", "Всех": "any"}
+CITIES = ["Минск", "Брест", "Гродно", "Гомель", "Витебск", "Могилёв"]
+PROFILE_DB = ROOT / "data" / "telegram.db"
+
+
+def registration(client: httpx.Client, chat_id: int, text: str) -> bool:
+    """Handle only private onboarding messages. Fall through to the existing menu."""
+    def ask(prompt, choices):
+        rows = [[{"text": label} for label in choices[i:i+2]] for i in range(0, len(choices), 2)]
+        tg_call(client, "sendMessage", {
+            "chat_id": chat_id, "text": prompt,
+            "reply_markup": {"keyboard": rows, "resize_keyboard": True, "one_time_keyboard": True},
+        })
+        return True
+
+    command = text.split("@", 1)[0].split(" ", 1)[0]
+    if command.startswith("/") and command not in ("/start", "/settings"):
+        return False
+
+    PROFILE_DB.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(PROFILE_DB) as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS profiles (
+            chat_id INTEGER PRIMARY KEY, account TEXT DEFAULT (lower(hex(randomblob(16)))),
+            species TEXT, city TEXT, draft TEXT)""")
+        db.execute("INSERT OR IGNORE INTO profiles(chat_id) VALUES (?)", (chat_id,))
+        account, species, city, draft = db.execute(
+            "SELECT account, species, city, draft FROM profiles WHERE chat_id=?", (chat_id,)
+        ).fetchone()
+        if command == "/settings" or (command == "/start" and not species):
+            db.execute("UPDATE profiles SET draft='' WHERE chat_id=?", (chat_id,))
+            db.commit()
+            return ask("🐾 Кого ты хочешь найти?", list(SPECIES))
+        if command == "/start":
+            db.execute("UPDATE profiles SET draft=NULL WHERE chat_id=?", (chat_id,))
+        elif draft is None:
+            return False
+        elif text in SPECIES:
+            db.execute("UPDATE profiles SET draft=? WHERE chat_id=?", (SPECIES[text], chat_id))
+            db.commit()
+            return ask("Из какого ты города?", [*CITIES, "Другой город", "Все города"])
+        elif not draft:
+            return ask("Выбери питомца кнопкой ниже.", list(SPECIES))
+        elif text == "Другой город":
+            return ask("Напиши название города.", ["Все города"])
+        elif not (2 <= len(text) <= 64 and any(c.isalpha() for c in text)
+                  and all(c.isalpha() or c in " -'’." for c in text)):
+            return ask("Введи название города или выбери из списка.", CITIES)
+        else:
+            city = "Любой" if text == "Все города" else " ".join(text.split()).title()
+            species = draft
+            db.execute("UPDATE profiles SET species=?, city=?, draft=NULL WHERE chat_id=?",
+                       (species, city, chat_id))
+
+    label = next(name for name, value in SPECIES.items() if value == species)
+    menu = main_menu_keyboard()
+    rows = menu["inline_keyboard"]
+    info = f"🐾 Твой выбор — {label.lower()} · {city if city != 'Любой' else 'Все города'}"
+    if species not in ("cat", "dog", "any"):
+        info += "\nПока в каталоге только кошки и собаки. Можно изменить выбор."
+    elif WEBAPP_URL.startswith("https://"):
+        uid = "tg_" + account
+        try:
+            endpoint = f"{API_BASE}/api/profile/{uid}"
+            profile = client.get(endpoint).raise_for_status().json()
+            profile.update(city=city, preferred_species=species)
+            client.put(endpoint, json=profile).raise_for_status()
+        except (httpx.HTTPError, ValueError):
+            info += "\nПодборка временно недоступна. Повтори /start позже."
+        else:
+            separator = "&" if "?" in WEBAPP_URL else "?"
+            url = WEBAPP_URL + separator + urlencode({"adome": uid})
+            rows.insert(0, [{"text": "🐾 Начать поиск", "web_app": {"url": url}}])
+    rows.append([{"text": "Изменить предпочтения", "callback_data": "preferences"}])
+    tg_call(client, "sendMessage", {"chat_id": chat_id, "text": info, "reply_markup": menu})
+    return True
 
 
 def format_age(months: int) -> str:
@@ -200,6 +280,8 @@ def run_bot() -> None:
                         subscribed_chats.add(chat_id)
                         text = (msg.get("text") or "").strip()
 
+                        if msg["chat"]["type"] == "private" and registration(client, chat_id, text):
+                            continue
                         if text.startswith("/start") or text.startswith("/menu"):
                             tg_call(
                                 client,
@@ -241,7 +323,9 @@ def run_bot() -> None:
 
                         tg_call(client, "answerCallbackQuery", {"callback_query_id": cb_id})
 
-                        if data == "menu":
+                        if data == "preferences" and cb["message"]["chat"]["type"] == "private":
+                            registration(client, chat_id, "/settings")
+                        elif data == "menu":
                             tg_call(
                                 client,
                                 "sendMessage",

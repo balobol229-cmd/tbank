@@ -1,4 +1,8 @@
-const USER_ID = "demo_user";
+const adomeId = new URLSearchParams(location.search).get("adome");
+const mini = new URLSearchParams(location.search).get("mini") === "1";
+const fromBot = !mini && /^tg_[a-f0-9]{32}$/.test(adomeId);
+let USER_ID = fromBot ? adomeId : "demo_user";
+let botProfile;
 
 const state = {
   mode: "fair",
@@ -24,6 +28,12 @@ const state = {
   chatSenderRole: "adopter",
   lastMatchedAppId: null,
 };
+
+function accountFetch(url, options = {}) {
+  const headers = new Headers(options.headers);
+  if (state.authToken) headers.set("Authorization", "Bearer " + state.authToken);
+  return fetch(url, { ...options, headers });
+}
 
 function switchTab(target) {
   document.querySelectorAll(".nav-tab").forEach((b) => {
@@ -183,9 +193,16 @@ function showToast(msg) {
 // ---------------- Feed & Swipes ----------------
 async function loadRecommendations() {
   const url = `/api/recommendations?user_id=${encodeURIComponent(USER_ID)}&mode=${state.mode}&alpha=${state.alpha}&beta=${state.beta}&limit=12`;
-  const res = await fetch(url);
+  const res = await accountFetch(url);
+  if (!res.ok) throw new Error("Не удалось загрузить ленту. Открой приложение заново.");
   const data = await res.json();
   state.queue = data.items || [];
+  if (fromBot && botProfile) {
+    state.queue = state.queue.filter(({pet}) =>
+      (botProfile.city === "Любой" || pet.city === botProfile.city) &&
+      (botProfile.preferred_species === "any" || pet.species === botProfile.preferred_species)
+    );
+  }
   state.currentIndex = 0;
   state.opennessEffective = data.openness_effective;
   state.sessionStats = data.session_stats;
@@ -266,6 +283,12 @@ function renderCurrentCard() {
         <h3>Вы просмотрели все подходящие карточки!</h3>
         <p>Нажмите «↺ Сбросить демо» сверху или ослабьте фильтры в «Моя анкета».</p>
       </div>`;
+    if (fromBot || mini) {
+      container.querySelector("h3").textContent = "Новых карточек по этим условиям пока нет";
+      container.querySelector("p").textContent = mini
+        ? "Можно изменить условия в разделе «Моя анкета»."
+        : "Вернись в чат и нажми «Изменить предпочтения».";
+    }
     nextCard.classList.add("hidden");
     nextCard.innerHTML = "";
     actionsEl.style.opacity = "0.4";
@@ -391,7 +414,7 @@ function renderSessionStats() {
 }
 
 async function refreshMatches() {
-  const res = await fetch(`/api/matches/${encodeURIComponent(USER_ID)}`);
+  const res = await accountFetch(`/api/matches/${encodeURIComponent(USER_ID)}`);
   const data = await res.json();
   if (data.session_stats) {
     state.sessionStats = data.session_stats;
@@ -500,12 +523,17 @@ function attachSwipeGestures() {
   }
 
   card.addEventListener("pointerup", finishDrag);
-  card.addEventListener("pointercancel", finishDrag);
+  card.addEventListener("pointercancel", () => {
+    dragging = false;
+    card.classList.remove("dragging");
+    card.style.transform = "";
+    setStamps(0, 0);
+  });
 }
 
 async function performSwipe(action, fromDrag = false) {
   const item = state.queue[state.currentIndex];
-  if (!item || state.isSwiping) return;
+  if (!item || state.isSwiping || (mini && !state.authUser)) return;
   state.isSwiping = true;
 
   const cardEl = document.getElementById("pet-card-container");
@@ -527,7 +555,7 @@ async function performSwipe(action, fromDrag = false) {
   }
   cardEl.style.opacity = "0";
 
-  const swipePromise = fetch("/api/swipe", {
+  const swipePromise = accountFetch("/api/swipe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -536,12 +564,11 @@ async function performSwipe(action, fromDrag = false) {
       action,
       mode: state.mode,
     }),
-  }).then((r) => r.json());
-
-  await new Promise((resolve) => setTimeout(resolve, 260));
-
+  });
   try {
-    const data = await swipePromise;
+    const [response] = await Promise.all([swipePromise, new Promise(resolve => setTimeout(resolve, 260))]);
+    if (!response.ok) throw new Error("swipe");
+    const data = await response.json();
     state.opennessEffective = data.openness_effective;
     state.sessionStats = data.session_stats;
     state.tasteInsights = data.taste_insights || [];
@@ -558,6 +585,9 @@ async function performSwipe(action, fromDrag = false) {
 
     // Мгновенно пересчитываем очередь на сервере с учётом обновлённых вероятностей!
     await loadRecommendations();
+  } catch {
+    renderCurrentCard();
+    showToast("Не удалось обновить ленту. Проверь соединение и обнови страницу.");
   } finally {
     state.isSwiping = false;
   }
@@ -626,7 +656,7 @@ document.getElementById("alpha-slider").addEventListener("input", (e) => {
 document.getElementById("alpha-slider").addEventListener("change", () => loadRecommendations());
 
 document.getElementById("reset-demo-btn").addEventListener("click", async () => {
-  await fetch(`/api/session/reset?user_id=${encodeURIComponent(USER_ID)}`, { method: "POST" });
+  await accountFetch(`/api/session/reset?user_id=${encodeURIComponent(USER_ID)}`, { method: "POST" });
   state.activeChatId = null;
   state.lastMatchedAppId = null;
   await loadRecommendations();
@@ -636,8 +666,9 @@ document.getElementById("reset-demo-btn").addEventListener("click", async () => 
 
 // ---------------- Profile Tab ----------------
 async function loadProfile() {
-  const res = await fetch(`/api/profile/${encodeURIComponent(USER_ID)}`);
+  const res = await accountFetch(`/api/profile/${encodeURIComponent(USER_ID)}`);
   const p = await res.json();
+  if (fromBot) botProfile = p;
   document.getElementById("prof-city").value = p.city;
   document.getElementById("prof-species").value = p.preferred_species;
   document.getElementById("prof-housing").value = p.housing;
@@ -679,11 +710,12 @@ document.getElementById("profile-form").addEventListener("submit", async (e) => 
     has_other_pets: document.getElementById("prof-other-pets").checked,
     bio: document.getElementById("prof-bio").value,
   };
-  await fetch(`/api/profile/${encodeURIComponent(USER_ID)}`, {
+  await accountFetch(`/api/profile/${encodeURIComponent(USER_ID)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  if (fromBot) await loadProfile();
   document.getElementById("profile-save-msg").textContent = "✓ Анкета сохранена! Лента пересчитана.";
   await loadRecommendations();
   setTimeout(() => {
@@ -1047,7 +1079,7 @@ document.querySelectorAll("#owner-filters .mode-btn").forEach((btn) => {
 async function loadOwnerApplications() {
   const container = document.getElementById("owner-apps-list");
   if (!container) return;
-  const res = await fetch(`/api/applications?user_id=${encodeURIComponent(USER_ID)}&status=${encodeURIComponent(state.ownerFilter)}`);
+  const res = await accountFetch(`/api/applications?user_id=${encodeURIComponent(USER_ID)}&status=${encodeURIComponent(state.ownerFilter)}`);
   const data = await res.json();
   const items = data.items || [];
 
@@ -1202,7 +1234,7 @@ async function loadChats() {
   const winEl = document.getElementById("chat-window");
   if (!listEl || !winEl) return;
 
-  const res = await fetch(`/api/chats/${encodeURIComponent(USER_ID)}`);
+  const res = await accountFetch(`/api/chats/${encodeURIComponent(USER_ID)}`);
   const data = await res.json();
   const threads = data.items || [];
 
@@ -1308,7 +1340,7 @@ function renderActiveChat(thread) {
     const input = document.getElementById("chat-text-input");
     const text = input.value.trim();
     if (!text) return;
-    const res = await fetch(`/api/chats/${encodeURIComponent(thread.id)}/messages`, {
+    const res = await accountFetch(`/api/chats/${encodeURIComponent(thread.id)}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sender: state.chatSenderRole, text }),
@@ -1329,7 +1361,7 @@ async function openTastePortraitModal() {
   if (!modal) return;
   modal.classList.remove("hidden");
 
-  const res = await fetch(`/api/taste-portrait/${encodeURIComponent(USER_ID)}`);
+  const res = await accountFetch(`/api/taste-portrait/${encodeURIComponent(USER_ID)}`);
   const d = await res.json();
 
   document.getElementById("portrait-emoji").textContent = d.archetype_emoji || "🐾";
@@ -1866,7 +1898,7 @@ document.getElementById("pd-adopt-btn")?.addEventListener("click", async () => {
   if (!activeDetailPet) return;
   const adoptBtn = document.getElementById("pd-adopt-btn");
   try {
-    const res = await fetch("/api/swipe", {
+    const res = await accountFetch("/api/swipe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user_id: USER_ID, pet_id: activeDetailPet.id, action: "like", mode: state.mode }),
@@ -1930,6 +1962,18 @@ document.getElementById("auth-tab-register")?.addEventListener("click", () => {
   document.getElementById("auth-login-form").classList.add("hidden");
 });
 
+async function signIn(data) {
+  USER_ID = data.user.id;
+  state.authUser = data.user;
+  state.authToken = data.token;
+  if (!mini) localStorage.setItem("daylapu_auth", JSON.stringify(data));
+  updateAuthUI();
+  closeAuthModal();
+  await loadProfile();
+  await loadRecommendations();
+  await loadOwnerApplications();
+}
+
 async function performLogin(email, password) {
   const res = await fetch("/api/auth/login", {
     method: "POST",
@@ -1941,11 +1985,7 @@ async function performLogin(email, password) {
     showToast(data.detail || "Ошибка входа");
     return;
   }
-  state.authUser = data.user;
-  state.authToken = data.token;
-  localStorage.setItem("daylapu_auth", JSON.stringify({ token: data.token, user: data.user }));
-  updateAuthUI();
-  closeAuthModal();
+  await signIn(data);
   const roleLabel = { shelter: "Приют", admin: "Администратор", user: "Пользователь" }[data.user.role] || data.user.role;
   showToast(`Добро пожаловать, ${data.user.name} (${roleLabel})!`);
   if (data.user.role === "shelter" || data.user.role === "admin") {
@@ -1982,11 +2022,7 @@ document.getElementById("auth-register-form")?.addEventListener("submit", async 
     showToast(data.detail || "Ошибка регистрации");
     return;
   }
-  state.authUser = data.user;
-  state.authToken = data.token;
-  localStorage.setItem("daylapu_auth", JSON.stringify({ token: data.token, user: data.user }));
-  updateAuthUI();
-  closeAuthModal();
+  await signIn(data);
   showToast(`Аккаунт ${data.user.name} создан и сохранён в БД!`);
 });
 
@@ -1994,9 +2030,7 @@ document.getElementById("auth-logout-btn")?.addEventListener("click", () => {
   state.authUser = null;
   state.authToken = null;
   localStorage.removeItem("daylapu_auth");
-  updateAuthUI();
-  closeAuthModal();
-  showToast("Вы вышли из аккаунта");
+  location.reload();
 });
 
 // ---------------- Shelter Admin CRUD (Редактирование / Удаление питомцев) ----------------
@@ -2133,16 +2167,120 @@ document.getElementById("fs-toggle-inspector-btn")?.addEventListener("click", ()
 document.getElementById("fs-close-inspector-btn")?.addEventListener("click", closeInspectorDrawer);
 document.getElementById("fs-inspector-backdrop")?.addEventListener("click", closeInspectorDrawer);
 
-// Init
-(async function init() {
-  try {
-    const saved = JSON.parse(localStorage.getItem("daylapu_auth") || "null");
-    if (saved && saved.user) {
-      state.authUser = saved.user;
-      state.authToken = saved.token;
-      updateAuthUI();
+async function enterMiniApp() {
+  const dialog = document.getElementById("mini-auth");
+  const form = document.getElementById("mini-form");
+  const info = document.getElementById("mini-info");
+  const error = document.getElementById("mini-error");
+  const mode = document.getElementById("mini-mode");
+  const submit = form.querySelector('[type="submit"]');
+  const fields = form.elements;
+  const initData = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
+  dialog.oncancel = event => event.preventDefault();
+  dialog.showModal();
+  document.body.classList.add("mini-app");
+  document.getElementById("open-auth-btn").hidden = true;
+  document.getElementById("catalog-open-swiper-btn").textContent = "Начать поиск  →";
+
+  async function post(path, body, token) {
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = "Bearer " + token;
+    const response = await fetch("/api/auth/" + path, {
+      method: "POST", headers, body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Не удалось войти.");
+    return data;
+  }
+
+  async function openSite(data) {
+    await signIn(data);
+    switchTab("catalog");
+    form.reset();
+    dialog.close();
+  }
+
+  if (!initData) {
+    info.textContent = "Открой приложение кнопкой в чате Telegram.";
+    return;
+  }
+  const sdk = document.createElement("script");
+  sdk.src = "https://telegram.org/js/telegram-web-app.js";
+  sdk.onload = () => {
+    window.Telegram?.WebApp?.ready();
+    window.Telegram?.WebApp?.expand();
+  };
+  document.head.append(sdk);
+  const launch = { init_data: initData };
+  const existing = await post("telegram", launch);
+  if (existing.status === "ok") return openSite(existing);
+
+  let registering = true;
+  info.textContent = "Создай аккаунт сайта и привяжи его к Telegram.";
+  form.hidden = false;
+  mode.onclick = () => {
+    registering = !registering;
+    document.getElementById("mini-title").textContent = registering ? "Регистрация" : "Вход";
+    info.textContent = registering ? "Создай аккаунт сайта и привяжи его к Telegram."
+      : "Войди с почтой и паролем сайта для привязки к Telegram.";
+    document.getElementById("mini-confirm").hidden = !registering;
+    fields.confirmation.disabled = !registering;
+    fields.password.autocomplete = registering ? "new-password" : "current-password";
+    fields.password.minLength = registering ? 6 : 1;
+    fields.password.placeholder = registering ? "От 6 символов" : "Пароль сайта";
+    submit.textContent = registering ? "Создать аккаунт" : "Войти и привязать";
+    mode.textContent = registering ? "Уже есть аккаунт? Войти" : "Создать аккаунт";
+    error.textContent = "";
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    if (registering && fields.password.value !== fields.confirmation.value) {
+      error.textContent = "Пароли не совпадают.";
+      return;
     }
-  } catch (_e) {}
+    error.textContent = "";
+    submit.disabled = mode.disabled = true;
+    try {
+      const credentials = { email: fields.email.value.trim(), password: fields.password.value };
+      if (registering) credentials.name = "Друг животных";
+      const account = await post(registering ? "register" : "login", credentials);
+      if (registering) mode.onclick();
+      const linked = await post("telegram", launch, account.token);
+      await openSite(linked);
+    } catch (err) {
+      error.textContent = err.message;
+    } finally {
+      submit.disabled = mode.disabled = false;
+    }
+  };
+}
+
+(async function init() {
+  if (mini) {
+    try {
+      await enterMiniApp();
+    } catch (err) {
+      document.getElementById("mini-info").textContent = err.message;
+    }
+    return;
+  }
+  if (!fromBot) {
+    try {
+      const saved = JSON.parse(localStorage.getItem("daylapu_auth") || "null");
+      if (saved?.token) {
+        const response = await fetch("/api/auth/me", { headers: { Authorization: "Bearer " + saved.token } });
+        if (response.ok) {
+          state.authUser = (await response.json()).user;
+          state.authToken = saved.token;
+          USER_ID = state.authUser.id;
+          updateAuthUI();
+        } else if (response.status === 401) {
+          localStorage.removeItem("daylapu_auth");
+        }
+      }
+    } catch {}
+  }
   await loadModelHealth();
   await loadProfile();
   await loadRecommendations();
