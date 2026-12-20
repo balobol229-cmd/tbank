@@ -1,0 +1,474 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using DayLapu.Api.Models;
+using DayLapu.Api.Services;
+using Microsoft.Extensions.FileProviders;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+    options.SerializerOptions.PropertyNameCaseInsensitive = true;
+});
+
+var projectDir = builder.Environment.ContentRootPath;
+var repoRoot = Directory.Exists(Path.Combine(projectDir, "app", "static"))
+    ? projectDir
+    : Path.GetFullPath(Path.Combine(projectDir, ".."));
+
+var staticDir = Path.Combine(repoRoot, "app", "static");
+var artifactsDir = Path.Combine(repoRoot, "artifacts");
+var chartsDir = Path.Combine(artifactsDir, "charts");
+var dbPath = Path.Combine(repoRoot, "data", "daylapu.db");
+var seedPetsPath = Path.Combine(repoRoot, "data", "seed_pets.json");
+
+var db = new DatabaseService(dbPath, seedPetsPath);
+var riskModel = new AdoptionRiskModel(artifactsDir);
+var recommender = new FairPetRecommender(db, riskModel);
+
+builder.Services.AddSingleton(db);
+builder.Services.AddSingleton(riskModel);
+builder.Services.AddSingleton(recommender);
+
+var app = builder.Build();
+
+// Global clean error handler (no raw stack traces leaked)
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (BadHttpRequestException)
+    {
+        context.Response.StatusCode = 422;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "validation_error",
+            detail = "Некорректный формат запроса. Проверьте заполненные поля.",
+        });
+    }
+    catch (KeyNotFoundException ex)
+    {
+        context.Response.StatusCode = 404;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "http_error",
+            detail = ex.Message,
+        });
+    }
+    catch (UnauthorizedAccessException ex)
+    {
+        context.Response.StatusCode = 403;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "http_error",
+            detail = ex.Message,
+        });
+    }
+    catch (InvalidOperationException ex)
+    {
+        context.Response.StatusCode = 409;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "http_error",
+            detail = ex.Message,
+        });
+    }
+    catch (Exception)
+    {
+        context.Response.StatusCode = 500;
+        await context.Response.WriteAsJsonAsync(new
+        {
+            error = "internal_error",
+            detail = "Произошла внутренняя ошибка сервера. Попробуйте ещё раз.",
+        });
+    }
+});
+
+if (Directory.Exists(staticDir))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(staticDir),
+        RequestPath = "/static",
+    });
+}
+
+if (Directory.Exists(chartsDir))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(chartsDir),
+        RequestPath = "/artifacts-charts",
+    });
+}
+
+CharitySummary BuildCharitySummary()
+{
+    var summary = db.GetCharitySummary();
+    var allApps = recommender.ListApplications();
+    var catalog = recommender.ListCatalogWithRisk();
+    summary.PlatformTotals = new PlatformTotals
+    {
+        PetsCount = catalog.Count,
+        VulnerableCount = catalog.Count(item => item["is_vulnerable"] is true),
+        MatchedCount = allApps.Count(a => a.Status == "matched"),
+        PendingCount = allApps.Count(a => a.Status == "pending"),
+        TotalHelps = catalog.Sum(item => Convert.ToInt32(item["helps"])),
+    };
+    return summary;
+}
+
+IResult ValidationError(string detail) =>
+    Results.Json(new { error = "validation_error", detail }, statusCode: 422);
+
+var allowedCategories = new HashSet<string> { "Корм", "Лечение", "Передержка", "Стерилизация" };
+var authTokens = new ConcurrentDictionary<string, string>();
+
+string IssueToken(string userId)
+{
+    var token = $"dl_{Guid.NewGuid():N}";
+    authTokens[token] = userId;
+    return token;
+}
+
+// Auth endpoints
+app.MapPost("/api/auth/register", (RegisterRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Trim().Length < 2)
+        return ValidationError("Введите имя (минимум 2 символа).");
+    if (string.IsNullOrWhiteSpace(req.Email) || !req.Email.Contains('@'))
+        return ValidationError("Введите корректный email.");
+    if (string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 4)
+        return ValidationError("Пароль должен содержать минимум 4 символа.");
+
+    var user = db.RegisterUser(req.Name, req.Email, req.Password, req.Role);
+    var token = IssueToken(user.Id);
+    return Results.Ok(new { status = "ok", token, user });
+});
+
+app.MapPost("/api/auth/login", (LoginRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Email) || string.IsNullOrWhiteSpace(req.Password))
+        return ValidationError("Введите email и пароль.");
+
+    var user = db.AuthenticateUser(req.Email, req.Password);
+    if (user is null)
+        return Results.Json(new { error = "http_error", detail = "Неверный email или пароль." }, statusCode: 401);
+
+    var token = IssueToken(user.Id);
+    return Results.Ok(new { status = "ok", token, user });
+});
+
+app.MapGet("/api/auth/me", (HttpRequest request) =>
+{
+    var authHeader = request.Headers.Authorization.ToString();
+    var token = authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+        ? authHeader["Bearer ".Length..].Trim()
+        : "";
+    if (string.IsNullOrEmpty(token) || !authTokens.TryGetValue(token, out var userId))
+        return Results.Json(new { error = "http_error", detail = "Требуется вход в аккаунт." }, statusCode: 401);
+
+    var user = db.GetUserById(userId);
+    if (user is null)
+        return Results.Json(new { error = "http_error", detail = "Пользователь не найден." }, statusCode: 401);
+
+    return Results.Ok(new { status = "ok", user });
+});
+
+// Frontend index
+app.MapGet("/", () =>
+{
+    var indexPath = Path.Combine(staticDir, "index.html");
+    return File.Exists(indexPath)
+        ? Results.File(indexPath, "text/html; charset=utf-8")
+        : Results.NotFound(new { error = "http_error", detail = "index.html не найден" });
+});
+
+app.MapGet("/api/health", () => Results.Ok(new
+{
+    status = "ok",
+    backend = "ASP.NET Core (.NET)",
+    db_connected = true,
+    pets_count = recommender.PetsCount,
+    risk_model_source = riskModel.Source,
+    is_kaggle_ensemble = riskModel.IsKaggleEnsemble,
+    kaggle_metrics = riskModel.KaggleMetrics,
+}));
+
+app.MapGet("/api/kaggle-report", () =>
+{
+    object? abSummary = null;
+    var abPath = Path.Combine(artifactsDir, "ab_simulation_summary.json");
+    if (File.Exists(abPath))
+    {
+        try { abSummary = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(abPath)); }
+        catch { abSummary = null; }
+    }
+
+    var chartDefs = new (string File, string Title)[]
+    {
+        ("bias_audit_petfinder.png", "Bias Audit на реальном PetFinder (кто застревает в приюте)"),
+        ("roc_pr_curves.png", "ROC-AUC и Precision-Recall кривые ансамбля LightGBM + CatBoost"),
+        ("feature_importance_risk.png", "Top-15 признаков риска долгого ожидания (LightGBM)"),
+        ("ab_fairness_comparison.png", "A/B сравнение на PetFinder (500 анкет) и Pareto-кривая"),
+    };
+
+    var charts = chartDefs
+        .Where(c => File.Exists(Path.Combine(chartsDir, c.File)))
+        .Select(c => new { title = c.Title, url = $"/artifacts-charts/{c.File}" })
+        .ToList();
+
+    return Results.Ok(new
+    {
+        is_kaggle_ensemble = riskModel.IsKaggleEnsemble,
+        model_source = riskModel.Source,
+        metrics = riskModel.KaggleMetrics,
+        ab_summary = abSummary,
+        charts,
+    });
+});
+
+app.MapGet("/api/profile/{userId}", (string userId) => Results.Ok(recommender.GetProfile(userId)));
+
+app.MapPut("/api/profile/{userId}", (string userId, UserProfile profile) =>
+{
+    if (profile.HoursAway < 0 || profile.HoursAway > 12 || profile.ActivityLevel < 1 || profile.ActivityLevel > 5)
+        return ValidationError("Некорректные параметры профиля.");
+    return Results.Ok(recommender.UpdateProfile(userId, profile));
+});
+
+app.MapGet("/api/recommendations", (
+    string user_id = "demo_user",
+    string mode = "fair",
+    double alpha = 0.35,
+    double beta = 0.14,
+    int limit = 10) =>
+{
+    var safeMode = mode == "baseline" ? "baseline" : "fair";
+    var safeAlpha = Math.Clamp(alpha, 0.0, 1.0);
+    var safeBeta = Math.Clamp(beta, 0.0, 0.5);
+    var safeLimit = Math.Clamp(limit, 1, 30);
+    return Results.Ok(recommender.Recommend(user_id, safeMode, safeAlpha, safeBeta, safeLimit));
+});
+
+app.MapPost("/api/swipe", (SwipeRequest payload) =>
+{
+    if (string.IsNullOrWhiteSpace(payload.PetId))
+        return ValidationError("Не указан идентификатор питомца.");
+    if (payload.Action is not ("like" or "dislike" or "help"))
+        return ValidationError("Некорректное действие свайпа.");
+    return Results.Ok(recommender.RecordSwipe(payload.UserId, payload.PetId, payload.Action));
+});
+
+app.MapPost("/api/session/reset", (string user_id = "demo_user") =>
+{
+    var profile = recommender.ResetSession(user_id);
+    return Results.Ok(new { status = "reset", user_id, profile });
+});
+
+app.MapGet("/api/pets", () => Results.Ok(new { items = recommender.ListCatalogWithRisk() }));
+
+app.MapGet("/api/pets/{petId}", (string petId) =>
+{
+    var pet = recommender.GetPetById(petId);
+    if (pet is null)
+        return Results.Json(new { error = "http_error", detail = "Питомец не найден" }, statusCode: 404);
+
+    var raisedMap = db.GetDonationsByPet();
+    var raised = raisedMap.GetValueOrDefault(pet.Id, 0.0);
+    var goal = pet.HealthStatus == "special_needs" ? 250.0 : (pet.HealthStatus == "minor_needs" ? 150.0 : 100.0);
+    var risk = recommender.GetPetRisk(pet.Id);
+    return Results.Ok(new
+    {
+        pet,
+        risk_score = risk,
+        is_vulnerable = risk >= 0.55 || pet.AgeMonths >= 48 || pet.HealthStatus != "healthy",
+        risk_factors = riskModel.ExplainRisk(pet),
+        donations_raised = raised,
+        donation_goal = goal,
+    });
+});
+
+app.MapPut("/api/pets/{petId}", (string petId, PetUpdateRequest payload) =>
+{
+    var updated = recommender.UpdatePet(petId, payload);
+    return Results.Ok(new { status = "ok", pet = updated });
+});
+
+app.MapDelete("/api/pets/{petId}", (string petId) =>
+{
+    recommender.DeletePet(petId);
+    return Results.Ok(new { status = "deleted", pet_id = petId });
+});
+
+app.MapPost("/api/pets", (NewPetCreate payload) =>
+{
+    if (string.IsNullOrWhiteSpace(payload.Name) || payload.Name.Trim().Length > 60)
+        return ValidationError("Укажите корректную кличку (1–60 символов).");
+    if (payload.Species is not ("cat" or "dog"))
+        return ValidationError("Вид должен быть cat или dog.");
+    if (payload.AgeMonths < 1 || payload.AgeMonths > 240)
+        return ValidationError("Возраст должен быть от 1 до 240 месяцев.");
+    if (string.IsNullOrWhiteSpace(payload.Description) || payload.Description.Trim().Length < 10)
+        return ValidationError("Описание должно содержать минимум 10 символов.");
+    return Results.Ok(recommender.AddPet(payload));
+});
+
+app.MapPost("/api/pets/assist", (PetAssistRequest payload) => Results.Ok(recommender.AssistNewPet(payload)));
+
+app.MapGet("/api/catalog", (
+    string species = "all",
+    string health_status = "all",
+    string age_group = "all",
+    string city = "all",
+    string q = "",
+    string sort = "risk_desc") =>
+{
+    var items = recommender.ListCatalogWithRisk();
+    var raisedMap = db.GetDonationsByPet();
+    var query = (q ?? "").Trim().ToLowerInvariant();
+    var filtered = new List<Dictionary<string, object>>();
+
+    foreach (var row in items)
+    {
+        var pet = (Pet)row["pet"];
+        if (species != "all" && pet.Species != species) continue;
+        if (health_status != "all" && pet.HealthStatus != health_status) continue;
+        if (city != "all" && !string.Equals(pet.City, city, StringComparison.OrdinalIgnoreCase)) continue;
+        if (age_group == "young" && pet.AgeMonths > 12) continue;
+        if (age_group == "adult" && !(pet.AgeMonths > 12 && pet.AgeMonths < 60)) continue;
+        if (age_group == "senior" && pet.AgeMonths < 60) continue;
+        if (!string.IsNullOrEmpty(query))
+        {
+            var hay = $"{pet.Name} {pet.Breed} {pet.Color} {pet.City} {pet.Description}".ToLowerInvariant();
+            if (!hay.Contains(query)) continue;
+        }
+
+        var raised = raisedMap.GetValueOrDefault(pet.Id, 0.0);
+        var goal = pet.HealthStatus == "special_needs" ? 250.0 : (pet.HealthStatus == "minor_needs" ? 150.0 : 100.0);
+        var copy = new Dictionary<string, object>(row)
+        {
+            ["donations_raised"] = raised,
+            ["donation_goal"] = goal,
+        };
+        filtered.Add(copy);
+    }
+
+    filtered = sort switch
+    {
+        "days_desc" => filtered.OrderByDescending(r => ((Pet)r["pet"]).DaysInShelter).ToList(),
+        "age_asc" => filtered.OrderBy(r => ((Pet)r["pet"]).AgeMonths).ToList(),
+        "raised_asc" => filtered.OrderBy(r => Convert.ToDouble(r["donations_raised"])).ToList(),
+        _ => filtered.OrderByDescending(r => Convert.ToDouble(r["risk_score"])).ToList(),
+    };
+
+    return Results.Ok(new { total = filtered.Count, items = filtered });
+});
+
+app.MapPost("/api/donations", (DonationCreate payload) =>
+{
+    if (payload.Amount <= 0 || payload.Amount > 100000)
+        return ValidationError("Сумма пожертвования должна быть от 0.01 до 100 000 BYN.");
+    if (!allowedCategories.Contains(payload.Category))
+        return ValidationError("Некорректная категория пожертвования.");
+
+    var petName = "Общий фонд приюта";
+    string? petId = string.IsNullOrWhiteSpace(payload.PetId) ? null : payload.PetId.Trim();
+    if (petId is not null)
+    {
+        var pet = recommender.GetPetById(petId);
+        if (pet is null)
+            return Results.Json(new { error = "http_error", detail = "Питомец не найден" }, statusCode: 404);
+        petName = pet.Name;
+        recommender.IncrementPetHelps(pet.Id);
+    }
+
+    var donor = string.IsNullOrWhiteSpace(payload.DonorName) ? "Анонимный друг" : payload.DonorName.Trim();
+    var comment = (payload.Comment ?? "").Trim();
+    var donation = db.AddDonation(petId, petName, donor, payload.Amount, payload.Category, comment);
+
+    return Results.Ok(new
+    {
+        status = "ok",
+        donation,
+        charity_summary = BuildCharitySummary(),
+    });
+});
+
+app.MapPost("/api/charity/expenses", (ExpenseCreate payload) =>
+{
+    if (payload.Amount <= 0 || payload.Amount > 100000)
+        return ValidationError("Сумма расхода должна быть больше 0.");
+    if (string.IsNullOrWhiteSpace(payload.Title) || payload.Title.Trim().Length < 3)
+        return ValidationError("Укажите описание расхода (минимум 3 символа).");
+    if (!allowedCategories.Contains(payload.Category))
+        return ValidationError("Некорректная категория расхода.");
+
+    var petName = "Общий фонд приюта";
+    string? petId = string.IsNullOrWhiteSpace(payload.PetId) ? null : payload.PetId.Trim();
+    if (petId is not null)
+    {
+        var pet = recommender.GetPetById(petId);
+        if (pet is null)
+            return Results.Json(new { error = "http_error", detail = "Питомец не найден" }, statusCode: 404);
+        petName = pet.Name;
+    }
+
+    var receipt = string.IsNullOrWhiteSpace(payload.ReceiptNote) ? "Подтверждено куратором" : payload.ReceiptNote.Trim();
+    var expense = db.AddExpense(petId, petName, payload.Category, payload.Title.Trim(), payload.Amount, receipt);
+
+    return Results.Ok(new
+    {
+        status = "ok",
+        expense,
+        charity_summary = BuildCharitySummary(),
+    });
+});
+
+app.MapGet("/api/charity/summary", () => Results.Ok(BuildCharitySummary()));
+
+app.MapPost("/api/simulate", (SimulationRequest payload) =>
+{
+    var nUsers = Math.Clamp(payload.NUsers, 50, 1000);
+    var swipes = Math.Clamp(payload.SwipesPerUser, 5, 30);
+    var alpha = Math.Clamp(payload.Alpha, 0.0, 1.0);
+    var beta = Math.Clamp(payload.Beta, 0.0, 0.5);
+    return Results.Ok(AbSimulator.Run(recommender, nUsers, swipes, alpha, beta));
+});
+
+app.MapGet("/api/matches/{userId}", (string userId) => Results.Ok(recommender.GetMatches(userId)));
+
+app.MapGet("/api/applications", (string? user_id = null, string? status = null) =>
+{
+    var allApps = recommender.ListApplications(user_id, null);
+    var filtered = recommender.ListApplications(user_id, status);
+    return Results.Ok(new
+    {
+        items = filtered,
+        pending_count = allApps.Count(a => a.Status == "pending"),
+        matched_count = allApps.Count(a => a.Status == "matched"),
+    });
+});
+
+app.MapPost("/api/applications/{applicationId}/decision", (string applicationId, OwnerDecisionRequest payload) =>
+{
+    if (payload.Decision is not ("approve" or "reject"))
+        return ValidationError("Решение должно быть approve или reject.");
+    return Results.Ok(recommender.DecideApplication(applicationId, payload.Decision, payload.Feedback ?? ""));
+});
+
+app.MapGet("/api/chats/{userId}", (string userId) => Results.Ok(new { items = recommender.ListChats(userId) }));
+
+app.MapPost("/api/chats/{applicationId}/messages", (string applicationId, SendMessageRequest payload) =>
+{
+    if (string.IsNullOrWhiteSpace(payload.Text) || payload.Text.Trim().Length > 1000)
+        return ValidationError("Текст сообщения должен быть от 1 до 1000 символов.");
+    return Results.Ok(recommender.SendChatMessage(applicationId, payload.Sender, payload.Text));
+});
+
+app.MapGet("/api/taste-portrait/{userId}", (string userId) => Results.Ok(recommender.BuildTastePortrait(userId)));
+
+app.Run();

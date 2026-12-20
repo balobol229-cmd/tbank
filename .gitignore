@@ -1,0 +1,23 @@
+# .NET build outputs
+DayLapu.Api/bin/
+DayLapu.Api/obj/
+bin/
+obj/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Runtime SQLite database (auto-created and seeded on startup)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+
+# IDE / OS
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db

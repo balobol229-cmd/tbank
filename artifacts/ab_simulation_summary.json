@@ -1,0 +1,74 @@
+{
+  "baseline": {
+    "mode": "baseline",
+    "alpha": 0.35,
+    "exposure_gini": 0.8563,
+    "catalog_coverage_pct": 21.0,
+    "vulnerable_impression_share_pct": 47.73,
+    "vulnerable_matches": 1507,
+    "vulnerable_match_rate_per_pet": 8.466,
+    "overall_like_rate_pct": 45.14
+  },
+  "fair_ai": {
+    "mode": "fair",
+    "alpha": 0.35,
+    "exposure_gini": 0.5532,
+    "catalog_coverage_pct": 73.8,
+    "vulnerable_impression_share_pct": 69.89,
+    "vulnerable_matches": 2057,
+    "vulnerable_match_rate_per_pet": 11.556,
+    "overall_like_rate_pct": 40.35
+  },
+  "pareto_curve": [
+    {
+      "mode": "fair",
+      "alpha": 0.0,
+      "exposure_gini": 0.3672,
+      "catalog_coverage_pct": 94.8,
+      "vulnerable_impression_share_pct": 53.2,
+      "vulnerable_matches": 1547,
+      "vulnerable_match_rate_per_pet": 8.691,
+      "overall_like_rate_pct": 42.52
+    },
+    {
+      "mode": "fair",
+      "alpha": 0.15,
+      "exposure_gini": 0.4423,
+      "catalog_coverage_pct": 87.6,
+      "vulnerable_impression_share_pct": 60.49,
+      "vulnerable_matches": 1793,
+      "vulnerable_match_rate_per_pet": 10.073,
+      "overall_like_rate_pct": 42.08
+    },
+    {
+      "mode": "fair",
+      "alpha": 0.3,
+      "exposure_gini": 0.5282,
+      "catalog_coverage_pct": 76.2,
+      "vulnerable_impression_share_pct": 67.77,
+      "vulnerable_matches": 2021,
+      "vulnerable_match_rate_per_pet": 11.354,
+      "overall_like_rate_pct": 40.77
+    },
+    {
+      "mode": "fair",
+      "alpha": 0.45,
+      "exposure_gini": 0.5971,
+      "catalog_coverage_pct": 66.0,
+      "vulnerable_impression_share_pct": 73.8,
+      "vulnerable_matches": 2156,
+      "vulnerable_match_rate_per_pet": 12.112,
+      "overall_like_rate_pct": 39.77
+    },
+    {
+      "mode": "fair",
+      "alpha": 0.6,
+      "exposure_gini": 0.6474,
+      "catalog_coverage_pct": 56.6,
+      "vulnerable_impression_share_pct": 78.49,
+      "vulnerable_matches": 2299,
+      "vulnerable_match_rate_per_pet": 12.916,
+      "overall_like_rate_pct": 39.1
+    }
+  ]
+}

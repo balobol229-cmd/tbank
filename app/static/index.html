@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Дай Лапу · Fair-AI Платформа пристройства животных</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">🐾</div>
+      <div>
+        <div class="brand-title">
+          Дай Лапу
+          <span id="model-status-pill" class="hidden"></span>
+        </div>
+        <div class="brand-sub">Поиск дома и прозрачная помощь приютам</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-tab active" data-tab="catalog">Каталог</button>
+      <button class="nav-tab nav-tab-swiper" data-tab="feed">📱 Свайпы</button>
+      <button class="nav-tab" data-tab="shelter">Отдать питомца</button>
+      <button class="nav-tab" data-tab="charity">Итоги и отчёт</button>
+      <button class="nav-tab" data-tab="profile">Анкета</button>
+      <button class="nav-tab" data-tab="chats">Чаты <span id="nav-chat-badge" class="nav-count hidden">0</span></button>
+      <button id="open-auth-btn" type="button" class="nav-tab nav-tab-auth">👤 Войти</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- FULLSCREEN SWIPER WINDOW (MOBILE-FIRST) -->
+    <section id="tab-feed" class="tab-panel fullscreen-swiper" aria-label="Полноэкранный свайпер питомцев">
+      <header class="fs-topbar">
+        <button id="fs-close-swiper-btn" type="button" class="fs-icon-btn" title="Закрыть свайпер">
+          ← Назад
+        </button>
+
+        <div class="fs-title">🐾 Поиск друга</div>
+
+        <div class="fs-topbar-right">
+          <button id="fs-toggle-inspector-btn" type="button" class="fs-icon-btn" title="ML-инспектор и настройки">
+            ⚙️ ML
+          </button>
+          <button id="open-portrait-btn" type="button" class="fs-icon-btn" title="Портрет по свайпам">
+            ✨
+          </button>
+        </div>
+      </header>
+
+      <div class="fs-workspace">
+        <div class="fs-stage">
+          <div class="card-stack fs-card-stack" id="card-stack">
+            <div id="pet-card-next" class="pet-card-next hidden" aria-hidden="true"></div>
+            <div id="pet-card-container" class="pet-card-container">
+              <div class="empty-state">Загрузка рекомендаций...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Живая панель ML-инспектора рядом с карточкой (в реальном времени) -->
+        <aside id="fs-inspector-drawer" class="fs-inspector-live" aria-hidden="true">
+          <div class="fs-drawer-header">
+            <h3>ML-инспектор (Live)</h3>
+            <button id="fs-close-inspector-btn" type="button" class="fs-icon-btn">✕</button>
+          </div>
+
+          <div class="fs-drawer-body">
+            <div class="panel-box">
+              <div class="fs-mode-switch" style="margin-bottom:10px;">
+                <button id="mode-fair-btn" type="button" class="mode-btn active" data-mode="fair">Fair-AI</button>
+                <button id="mode-baseline-btn" type="button" class="mode-btn" data-mode="baseline">CTR</button>
+              </div>
+              <div class="alpha-control" id="alpha-wrap">
+                <label for="alpha-slider">Приоритет «трудным» (α): <strong id="alpha-value">0.35</strong></label>
+                <input id="alpha-slider" type="range" min="0" max="0.80" step="0.05" value="0.35" />
+              </div>
+              <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+                <button id="reset-demo-btn" type="button" class="btn-secondary">↺ Сброс</button>
+                <button id="open-portrait-sidebar-btn" type="button" class="btn-secondary">✨ Портрет</button>
+              </div>
+            </div>
+
+            <div class="panel-box">
+              <div class="panel-header">
+                <h3>Почему эта карточка</h3>
+                <span id="slot-badge" class="slot-badge">—</span>
+              </div>
+              <p class="panel-desc" id="mode-explainer">
+                Fair-AI подбирает питомца по образу жизни и точечно поднимает тех, кто давно ждёт в приюте.
+              </p>
+
+              <div class="score-bars" id="score-bars">
+                <div class="score-row">
+                  <div class="score-label"><span>Совместимость (Relevance)</span><strong id="sc-rel">—</strong></div>
+                  <div class="bar-track"><div class="bar-fill teal" id="bar-rel" style="width:0%"></div></div>
+                </div>
+                <div class="score-row">
+                  <div class="score-label"><span>Поправка по свайпам (Online Δ)</span><strong id="sc-online">0%</strong></div>
+                </div>
+                <div class="score-row">
+                  <div class="score-label"><span>Риск ожидания (Underdog Risk)</span><strong id="sc-risk">—</strong></div>
+                  <div class="bar-track"><div class="bar-fill coral" id="bar-risk" style="width:0%"></div></div>
+                </div>
+                <div class="score-row">
+                  <div class="score-label"><span>Надбавка Openness Boost</span><strong id="sc-open">—</strong></div>
+                  <div class="bar-track"><div class="bar-fill amber" id="bar-open" style="width:0%"></div></div>
+                </div>
+                <div class="score-row">
+                  <div class="score-label"><span>UCB Exploration</span><strong id="sc-exp">—</strong></div>
+                  <div class="bar-track"><div class="bar-fill slate" id="bar-exp" style="width:0%"></div></div>
+                </div>
+                <div class="score-total">
+                  <span>Итоговый балл (Final Score):</span>
+                  <strong id="sc-total">—</strong>
+                </div>
+              </div>
+
+              <div class="risk-factors-box">
+                <div class="sub-title">Факторы риска:</div>
+                <ul id="risk-factors-list" class="mini-list"></ul>
+              </div>
+
+              <div class="taste-insights-box" id="taste-insights-box">
+                <div class="sub-title">Живой профиль вкуса:</div>
+                <div id="taste-insights" class="tags-row">
+                  <span class="muted">Свайпайте карточки — модель подстроит ленту</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-box">
+              <h3>Сессия</h3>
+              <div class="stats-grid">
+                <div class="stat-chip">
+                  <div class="stat-num" id="st-pending">0</div>
+                  <div class="stat-cap">Откликов</div>
+                </div>
+                <div class="stat-chip">
+                  <div class="stat-num" id="st-likes">0</div>
+                  <div class="stat-cap">Мэтчей</div>
+                </div>
+                <div class="stat-chip">
+                  <div class="stat-num" id="st-helps">0</div>
+                  <div class="stat-cap">Помогли</div>
+                </div>
+                <div class="stat-chip">
+                  <div class="stat-num" id="st-openness">72%</div>
+                  <div class="stat-cap">Openness</div>
+                </div>
+              </div>
+
+              <div class="matches-preview">
+                <div class="sub-title">Ваши отклики:</div>
+                <div id="matches-list" class="matches-pills">Пока пусто — свайпайте карточки!</div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="fs-actions-bar">
+        <div class="swipe-actions fs-swipe-actions" id="swipe-actions">
+          <button id="btn-dislike" class="action-btn dislike" title="Пропустить (←)">
+            <span class="icon">✕</span>
+            <span class="label">Пропустить</span>
+          </button>
+          <button id="btn-donate-current" class="action-btn donate" title="Помочь питомцу пожертвованием">
+            <span class="icon">💝</span>
+            <span class="label">Помочь</span>
+          </button>
+          <button id="btn-like" class="action-btn like" title="Откликнуться (→)">
+            <span class="icon">♥</span>
+            <span class="label">Откликнуться</span>
+          </button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- TAB: КАТАЛОГ ПИТОМЦЕВ -->
+    <section id="tab-catalog" class="tab-panel active">
+      <div class="metrics-header">
+        <div>
+          <h2>Каталог питомцев приютов</h2>
+          <p class="muted">Все животные из базы данных: фильтруйте по виду, возрасту и особенностям здоровья, откликайтесь или помогайте пожертвованием.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="catalog-open-swiper-btn" class="btn-primary">📱 Свайпы на весь экран</button>
+          <button id="catalog-donate-general-btn" class="btn-secondary">💝 Помочь фонду</button>
+        </div>
+      </div>
+
+      <div class="catalog-filters panel-box">
+        <input id="cat-search" type="search" placeholder="Поиск по кличке, породе, окрасу или городу..." />
+        <select id="cat-species">
+          <option value="all">Все виды</option>
+          <option value="dog">Собаки</option>
+          <option value="cat">Кошки</option>
+        </select>
+        <select id="cat-health">
+          <option value="all">Любое здоровье</option>
+          <option value="healthy">Здоров</option>
+          <option value="minor_needs">Лёгкий уход</option>
+          <option value="special_needs">Особенный</option>
+        </select>
+        <select id="cat-age">
+          <option value="all">Любой возраст</option>
+          <option value="young">Малыши (до 1 года)</option>
+          <option value="adult">Взрослые (1–5 лет)</option>
+          <option value="senior">Старше 5 лет</option>
+        </select>
+        <select id="cat-city">
+          <option value="all">Все города</option>
+          <option value="Минск">Минск</option>
+          <option value="Гродно">Гродно</option>
+          <option value="Брест">Брест</option>
+        </select>
+        <select id="cat-sort">
+          <option value="risk_desc">Сначала кому нужнее помощь</option>
+          <option value="days_desc">Дольше всех в приюте</option>
+          <option value="raised_asc">Меньше собрано</option>
+          <option value="age_asc">Сначала младше</option>
+        </select>
+      </div>
+
+      <div id="catalog-count-label" class="muted" style="margin: 10px 0 14px;">Загрузка каталога...</div>
+      <div id="catalog-grid" class="catalog-grid"></div>
+    </section>
+
+    <!-- TAB: ИТОГИ И ПРОЗРАЧНОСТЬ БЛАГОТВОРИТЕЛЬНОСТИ -->
+    <section id="tab-charity" class="tab-panel">
+      <div class="metrics-header">
+        <div>
+          <h2>Итоги и прозрачный отчёт благотворительности</h2>
+          <p class="muted">Честная статистика в реальном времени из БД: сколько средств собрано, на что конкретно потрачено и сколько питомцев нашли дом.</p>
+        </div>
+        <button id="charity-donate-btn" class="btn-primary">💝 Сделать пожертвование</button>
+      </div>
+
+      <div class="kpi-grid" id="charity-kpi-grid"></div>
+
+      <div class="charts-grid" style="margin-top:16px;">
+        <div class="chart-card">
+          <h3>Динамика сборов и расходов по дням (BYN)</h3>
+          <div id="charity-timeline-chart"></div>
+        </div>
+        <div class="chart-card">
+          <h3>Структура расходов по категориям</h3>
+          <div id="charity-donut-chart"></div>
+        </div>
+      </div>
+
+      <div class="panel-box" style="margin-top:16px;">
+        <h3>Куда идут средства (собрано vs потрачено по статьям)</h3>
+        <div id="charity-categories" class="charity-categories"></div>
+      </div>
+
+      <div class="charity-ledger-grid">
+        <div class="panel-box">
+          <h3>Последние поступления (Пожертвования)</h3>
+          <div id="charity-donations-list" class="ledger-list"></div>
+        </div>
+
+        <div class="panel-box">
+          <h3>Честный отчёт расходов (На что потрачено)</h3>
+          <div id="charity-expenses-list" class="ledger-list"></div>
+
+          <details class="expense-details">
+            <summary>+ Добавить расход приюта (для куратора)</summary>
+            <form id="expense-form" class="grid-form" style="margin-top:12px;">
+              <div class="form-group">
+                <label for="exp-category">Статья расхода</label>
+                <select id="exp-category">
+                  <option value="Корм">Корм</option>
+                  <option value="Лечение">Лечение</option>
+                  <option value="Передержка">Передержка</option>
+                  <option value="Стерилизация">Стерилизация</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="exp-amount">Сумма (BYN)</label>
+                <input id="exp-amount" type="number" min="1" max="100000" step="0.5" value="35" required />
+              </div>
+              <div class="form-group full-row">
+                <label for="exp-title">На что потрачено</label>
+                <input id="exp-title" type="text" placeholder="Например: Закупка лечебного корма 10 кг" required />
+              </div>
+              <div class="form-group full-row">
+                <label for="exp-receipt">Чек / документ (необязательно)</label>
+                <input id="exp-receipt" type="text" placeholder="Например: Чек №512 от 20.12.2026" />
+              </div>
+              <div class="full-row">
+                <button type="submit" class="btn-secondary">Сохранить расход в отчёт</button>
+              </div>
+            </form>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: МОЯ АНКЕТА -->
+    <section id="tab-profile" class="tab-panel">
+      <div class="form-card">
+        <h2>Моя анкета будущего хозяина</h2>
+        <p class="muted">Система использует жёсткие фильтры безопасности (дети, квартира, другие животные) и ваш образ жизни для подбора совместимых питомцев.</p>
+
+        <form id="profile-form" class="grid-form">
+          <div class="form-group">
+            <label for="prof-city">Город</label>
+            <select id="prof-city">
+              <option value="Минск">Минск</option>
+              <option value="Гродно">Гродно</option>
+              <option value="Брест">Брест</option>
+              <option value="Любой">Любой город</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="prof-species">Кого ищете</label>
+            <select id="prof-species">
+              <option value="any">Кота или собаку</option>
+              <option value="dog">Собаку</option>
+              <option value="cat">Кота / кошку</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="prof-housing">Тип жилья</label>
+            <select id="prof-housing">
+              <option value="apartment">Квартира</option>
+              <option value="house">Частный дом</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="prof-hours">Сколько часов в день никого нет дома: <strong id="prof-hours-val">8 ч</strong></label>
+            <input id="prof-hours" type="range" min="1" max="12" value="8" />
+          </div>
+
+          <div class="form-group">
+            <label for="prof-activity">Ваш уровень активности (1 — диван, 5 — спорт): <strong id="prof-activity-val">3</strong></label>
+            <input id="prof-activity" type="range" min="1" max="5" value="3" />
+          </div>
+
+          <div class="form-group">
+            <label for="prof-exp">Опыт с животными</label>
+            <select id="prof-exp">
+              <option value="1">Первый питомец</option>
+              <option value="2" selected>Есть опыт</option>
+              <option value="3">Опытный владелец</option>
+            </select>
+          </div>
+
+          <div class="form-group full-row">
+            <label for="prof-openness">
+              Готовность взять взрослого или особенного питомца:
+              <strong id="prof-openness-val">72%</strong>
+            </label>
+            <input id="prof-openness" type="range" min="0" max="100" value="72" />
+            <small class="muted">Чем выше значение, тем чаще мы будем показывать взрослых и особенных животных, подходящих вам по характеру.</small>
+          </div>
+
+          <div class="form-group checkbox-row full-row">
+            <label class="checkbox-pill"><input type="checkbox" id="prof-kids" /> Дома есть маленькие дети</label>
+            <label class="checkbox-pill"><input type="checkbox" id="prof-other-pets" /> Уже есть другие животные</label>
+          </div>
+
+          <div class="form-group full-row">
+            <label for="prof-bio">О себе и пожеланиях</label>
+            <textarea id="prof-bio" rows="3"></textarea>
+          </div>
+
+          <div class="full-row form-actions">
+            <button type="submit" class="btn-primary">Сохранить анкету и обновить ленту</button>
+            <span id="profile-save-msg" class="save-msg"></span>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 3: ОТДАТЬ ПИТОМЦА -->
+    <section id="tab-shelter" class="tab-panel">
+      <div class="shelter-grid">
+        <div class="form-card">
+          <h2>Добавить анкету питомца (для приютов и волонтёров)</h2>
+          <p class="muted">Заполните короткие факты — ML-помощник оценит риск долгого ожидания и сформирует понятную карточку для ленты.</p>
+
+          <form id="new-pet-form" class="grid-form">
+            <div class="form-group">
+              <label for="np-name">Кличка</label>
+              <input id="np-name" type="text" value="Арчи" required />
+            </div>
+
+            <div class="form-group">
+              <label for="np-species">Вид</label>
+              <select id="np-species">
+                <option value="dog">Собака</option>
+                <option value="cat">Кот / кошка</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="np-age">Возраст (в месяцах)</label>
+              <input id="np-age" type="number" min="1" max="240" value="72" />
+            </div>
+
+            <div class="form-group">
+              <label for="np-health">Состояние здоровья</label>
+              <select id="np-health">
+                <option value="healthy">Здоров</option>
+                <option value="minor_needs">Лёгкий бережный уход</option>
+                <option value="special_needs" selected>Особенный (инвалидность / диета)</option>
+              </select>
+            </div>
+
+            <div class="form-group full-row">
+              <label for="np-photo">Фото питомца — можно выбрать несколько для галереи (необязательно)</label>
+              <input id="np-photo" type="file" accept="image/*" multiple />
+            </div>
+
+            <div class="form-group full-row">
+              <label for="np-desc">Описание карточки</label>
+              <textarea id="np-desc" rows="3" required>Спокойный, добрый пёс, прекрасно живёт в квартире и ждёт своего человека.</textarea>
+            </div>
+
+            <details class="form-details full-row">
+              <summary>Дополнительные параметры (порода, окрас, характер, условия)</summary>
+              <div class="grid-form" style="margin-top:12px;">
+                <div class="form-group">
+                  <label for="np-breed">Порода</label>
+                  <input id="np-breed" type="text" value="Метис" />
+                </div>
+
+                <div class="form-group">
+                  <label for="np-size">Размер</label>
+                  <select id="np-size">
+                    <option value="small">Небольшой</option>
+                    <option value="medium" selected>Средний</option>
+                    <option value="large">Крупный</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label for="np-color">Окрас</label>
+                  <input id="np-color" type="text" value="Чёрный с рыжим" />
+                </div>
+
+                <div class="form-group">
+                  <label for="np-days">Дней в приюте</label>
+                  <input id="np-days" type="number" min="0" max="2000" value="180" />
+                </div>
+
+                <div class="form-group">
+                  <label for="np-energy">Энергичность (1–5)</label>
+                  <input id="np-energy" type="number" min="1" max="5" value="2" />
+                </div>
+
+                <div class="form-group">
+                  <label for="np-alone">Может оставаться один (часов)</label>
+                  <input id="np-alone" type="number" min="2" max="12" value="9" />
+                </div>
+
+                <div class="form-group">
+                  <label for="np-city">Город</label>
+                  <input id="np-city" type="text" value="Минск" />
+                </div>
+
+                <div class="form-group">
+                  <label for="np-contact">Контакт куратора</label>
+                  <input id="np-contact" type="text" value="@minsk_shelter" />
+                </div>
+
+                <div class="form-group full-row">
+                  <label for="np-special">Особенность здоровья / ухода (если есть)</label>
+                  <input id="np-special" type="text" value="Нет задней лапки, уверенно гуляет на трёх" />
+                </div>
+
+                <div class="form-group full-row">
+                  <label for="np-notes">Короткие заметки волонтёра (необязательно)</label>
+                  <input id="np-notes" type="text" placeholder="Например: не тянет поводок, любит спать на коврике" />
+                </div>
+
+                <div class="form-group checkbox-row full-row">
+                  <label class="checkbox-pill"><input type="checkbox" id="np-dark" checked /> Тёмный окрас</label>
+                  <label class="checkbox-pill"><input type="checkbox" id="np-apt" checked /> Подходит для квартиры</label>
+                  <label class="checkbox-pill"><input type="checkbox" id="np-kids" checked /> Ладит с детьми</label>
+                  <label class="checkbox-pill"><input type="checkbox" id="np-pets" checked /> Ладит с животными</label>
+                  <label class="checkbox-pill"><input type="checkbox" id="np-vacc" checked /> Привит</label>
+                  <label class="checkbox-pill"><input type="checkbox" id="np-ster" checked /> Стерилизован</label>
+                </div>
+              </div>
+            </details>
+
+            <div class="full-row form-actions">
+              <button type="button" id="assist-btn" class="btn-secondary">✨ Улучшить текст с AI</button>
+              <button type="submit" class="btn-primary">Опубликовать питомца</button>
+            </div>
+            <div class="full-row" id="shelter-save-msg"></div>
+          </form>
+        </div>
+
+        <aside class="panel-box assist-preview" id="assist-preview">
+          <h3>Прогноз ML-ассистента</h3>
+          <p class="muted">Нажмите «Оценить шансы ML и улучшить текст», чтобы увидеть предсказанный риск ожидания и теги совместимости.</p>
+          <div class="risk-meter-wrap">
+            <div class="risk-meter-label"><span>Риск долгого ожидания в приюте (Underdog Risk Score)</span><strong id="assist-risk-val">—</strong></div>
+            <div class="bar-track"><div class="bar-fill coral" id="assist-risk-bar" style="width:0%"></div></div>
+            <div class="score-hint">При риске выше 55% алгоритм автоматически включает приоритет «Второй шанс» и квоты показов.</div>
+          </div>
+          <div class="sub-title">Почему алгоритм поддержит эту карточку:</div>
+          <ul id="assist-factors" class="mini-list"><li>Пока нет оценки</li></ul>
+          <div class="sub-title">Рекомендованные теги:</div>
+          <div id="assist-tags" class="tags-row"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 4: КАБИНЕТ ХОЗЯИНА / ПРИЮТА -->
+    <section id="tab-owner" class="tab-panel">
+      <div class="metrics-header">
+        <div>
+          <h2>Кабинет хозяина / приюта (Входящие отклики)</h2>
+          <p class="muted">Здесь хозяин или куратор видит анкеты людей, которым понравился питомец, проверяет ML-совместимость и решает, открывать ли чат.</p>
+        </div>
+        <div class="owner-filters" id="owner-filters">
+          <button class="mode-btn active" data-status="pending">Ожидают решения</button>
+          <button class="mode-btn" data-status="matched">Одобренные (Мэтч)</button>
+          <button class="mode-btn" data-status="rejected">Отклонённые</button>
+          <button class="mode-btn" data-status="all">Все</button>
+        </div>
+      </div>
+      <div id="owner-apps-list" class="owner-apps-list">
+        <div class="panel-box empty-state">Пока нет входящих откликов. Свайпните карточку вправо в «Ленте»!</div>
+      </div>
+
+      <div class="panel-box" style="margin-top:24px;">
+        <div class="panel-header" style="margin-bottom:10px;">
+          <h3>Управление питомцами приюта (Редактирование и удаление)</h3>
+          <span id="admin-pets-count" class="badge-pill subtle">0</span>
+        </div>
+        <div id="admin-pets-list" class="admin-pets-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: ЧАТЫ (ТОЛЬКО ПОСЛЕ ВЗАИМНОГО ВЫБОРА) -->
+    <section id="tab-chats" class="tab-panel">
+      <div class="chats-layout">
+        <aside class="panel-box chats-sidebar">
+          <h3>Взаимные мэтчи</h3>
+          <p class="muted">Чат открывается только после того, как хозяин выбрал вас.</p>
+          <div id="chat-threads-list" class="chat-threads-list"></div>
+        </aside>
+        <div class="panel-box chat-window" id="chat-window">
+          <div class="empty-state">
+            <h3>Пока нет открытых чатов</h3>
+            <p class="muted">Чаты открываются только после взаимного выбора: отправьте отклик в «Ленте» и подтвердите его в «Кабинете хозяина».</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: A/B МЕТРИКИ -->
+    <section id="tab-metrics" class="tab-panel">
+      <div class="metrics-header">
+        <div>
+          <h2>Офлайн A/B-симуляция: Baseline CTR vs Fair-AI</h2>
+          <p class="muted">Запускает симуляцию поведения пользователей поверх текущего каталога для доказательства социального и продуктового эффекта перед жюри.</p>
+        </div>
+        <div class="sim-controls">
+          <label>Пользователей: <input id="sim-users" type="number" min="100" max="1000" step="50" value="300" /></label>
+          <label>Приоритет уязвимым (α): <input id="sim-alpha" type="number" min="0" max="0.8" step="0.05" value="0.35" /></label>
+          <button id="run-sim-btn" class="btn-primary">▶ Запустить A/B симуляцию</button>
+        </div>
+      </div>
+
+      <div id="sim-summary-banner" class="summary-banner">Загрузка метрик...</div>
+
+      <div class="kpi-grid" id="kpi-grid"></div>
+
+      <div class="charts-grid">
+        <div class="chart-card">
+          <h3>Сравнение политик (Baseline CTR vs Fair-AI)</h3>
+          <div id="chart-bars"></div>
+        </div>
+        <div class="chart-card">
+          <h3>Pareto-кривая (Мэтчи уязвимых vs Общий Like Rate)</h3>
+          <div id="chart-pareto"></div>
+        </div>
+      </div>
+
+      <section id="kaggle-report-section" class="kaggle-section">
+        <div class="kaggle-header">
+          <div>
+            <h2>Обучение на реальном PetFinder (Kaggle · 14 993 анкеты)</h2>
+            <p class="muted">Реальные метрики и графики 5-фолдового ансамбля LightGBM + CatBoost и офлайн-симуляции по 500 анкетам PetFinder.</p>
+          </div>
+          <span id="kaggle-source-badge" class="badge-pill">Kaggle Bundle</span>
+        </div>
+        <div class="kpi-grid" id="kaggle-kpi-grid"></div>
+        <div class="charts-grid" id="kaggle-charts-grid"></div>
+      </section>
+    </section>
+
+    <footer class="admin-strip">
+      <span class="muted">Режим приюта и жюри:</span>
+      <button class="nav-tab admin-tab-btn" data-tab="owner">Кабинет хозяина <span id="nav-pending-badge" class="nav-count hidden">0</span></button>
+      <button class="nav-tab admin-tab-btn" data-tab="metrics">A/B Метрики (ML)</button>
+    </footer>
+  </main>
+
+  <!-- Модальное окно детальной карточки питомца (с галереей и кнопкой «Забрать в семью») -->
+  <div id="pet-detail-modal" class="modal hidden">
+    <div class="modal-card pet-detail-card">
+      <button id="close-pet-detail-btn" class="modal-close">✕</button>
+      <div class="pet-detail-gallery">
+        <div id="pd-main-photo" class="pd-main-photo"></div>
+        <div id="pd-thumbs" class="pd-thumbs"></div>
+      </div>
+      <div class="pet-detail-info">
+        <div class="catalog-title-row">
+          <h2 id="pd-title" style="margin:0;">Питомец</h2>
+          <span id="pd-city" class="badge-pill subtle">Минск</span>
+        </div>
+        <div id="pd-shelter" class="catalog-meta" style="margin:4px 0 8px;"></div>
+        <div id="pd-tags" class="tags-row" style="margin-bottom:10px;"></div>
+        <p id="pd-desc" style="margin:0 0 12px; line-height:1.5;"></p>
+        <div class="catalog-progress" style="margin-bottom:14px;">
+          <div class="score-label">
+            <span>Собрано на уход:</span>
+            <strong id="pd-raised">0 / 100 BYN</strong>
+          </div>
+          <div class="bar-track"><div id="pd-progress-bar" class="bar-fill teal" style="width:0%"></div></div>
+        </div>
+        <div class="modal-actions">
+          <button id="pd-adopt-btn" type="button" class="btn-primary">🏠 Забрать в семью</button>
+          <button id="pd-donate-btn" type="button" class="btn-secondary">💝 Пожертвовать</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно входа и регистрации (с 3 тестовыми ролями) -->
+  <div id="auth-modal" class="modal hidden">
+    <div class="modal-card">
+      <button id="close-auth-btn" class="modal-close">✕</button>
+      <div class="match-pill">🔐 Личный кабинет</div>
+      <h2 style="margin:6px 0 4px;">Вход и регистрация</h2>
+      <p class="muted" style="margin:0 0 12px;">Быстрый демо-вход в 1 клик (аккаунты сохранены в SQLite):</p>
+
+      <div class="demo-roles-grid">
+        <button type="button" class="demo-role-btn" data-email="shelter@daylapu.by" data-pass="demo123">
+          <span class="demo-role-ico">🏠</span>
+          <strong>1. Приют</strong>
+          <small>shelter@daylapu.by</small>
+        </button>
+        <button type="button" class="demo-role-btn" data-email="admin@daylapu.by" data-pass="demo123">
+          <span class="demo-role-ico">🛡️</span>
+          <strong>2. Админ</strong>
+          <small>admin@daylapu.by</small>
+        </button>
+        <button type="button" class="demo-role-btn" data-email="user@daylapu.by" data-pass="demo123">
+          <span class="demo-role-ico">👤</span>
+          <strong>3. Пользователь</strong>
+          <small>user@daylapu.by</small>
+        </button>
+      </div>
+
+      <div class="auth-mode-tabs">
+        <button type="button" id="auth-tab-login" class="mode-btn active">Вход</button>
+        <button type="button" id="auth-tab-register" class="mode-btn">Регистрация</button>
+      </div>
+
+      <form id="auth-login-form" class="grid-form" style="margin-top:10px;">
+        <div class="form-group full-row">
+          <label for="login-email">Email</label>
+          <input id="login-email" type="email" placeholder="user@daylapu.by" required />
+        </div>
+        <div class="form-group full-row">
+          <label for="login-pass">Пароль</label>
+          <input id="login-pass" type="password" placeholder="••••••" required />
+        </div>
+        <div class="full-row modal-actions">
+          <button type="submit" class="btn-primary">Войти</button>
+          <button type="button" id="auth-logout-btn" class="btn-secondary hidden">Выйти из аккаунта</button>
+        </div>
+      </form>
+
+      <form id="auth-register-form" class="grid-form hidden" style="margin-top:10px;">
+        <div class="form-group full-row">
+          <label for="reg-name">Имя / название приюта</label>
+          <input id="reg-name" type="text" placeholder="Мария или Приют «Лапка»" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Email</label>
+          <input id="reg-email" type="email" placeholder="name@example.com" required />
+        </div>
+        <div class="form-group">
+          <label for="reg-role">Роль</label>
+          <select id="reg-role">
+            <option value="user">Пользователь</option>
+            <option value="shelter">Приют / волонтёр</option>
+            <option value="admin">Администратор</option>
+          </select>
+        </div>
+        <div class="form-group full-row">
+          <label for="reg-pass">Пароль (от 4 символов)</label>
+          <input id="reg-pass" type="password" minlength="4" required />
+        </div>
+        <div class="full-row">
+          <button type="submit" class="btn-primary">Создать аккаунт</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальное окно редактирования питомца (Админка приюта) -->
+  <div id="edit-pet-modal" class="modal hidden">
+    <div class="modal-card">
+      <button id="close-edit-pet-btn" class="modal-close">✕</button>
+      <h2>✏️ Редактировать питомца</h2>
+      <form id="edit-pet-form" class="grid-form" style="margin-top:10px;">
+        <input type="hidden" id="ep-id" />
+        <div class="form-group">
+          <label for="ep-name">Кличка</label>
+          <input id="ep-name" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="ep-age">Возраст (мес.)</label>
+          <input id="ep-age" type="number" min="1" max="240" required />
+        </div>
+        <div class="form-group">
+          <label for="ep-city">Город</label>
+          <input id="ep-city" type="text" required />
+        </div>
+        <div class="form-group">
+          <label for="ep-health">Здоровье</label>
+          <select id="ep-health">
+            <option value="healthy">Здоров</option>
+            <option value="minor_needs">Лёгкий уход</option>
+            <option value="special_needs">Особенный</option>
+          </select>
+        </div>
+        <div class="form-group full-row">
+          <label for="ep-shelter">Приют</label>
+          <input id="ep-shelter" type="text" required />
+        </div>
+        <div class="form-group full-row">
+          <label for="ep-desc">Описание</label>
+          <textarea id="ep-desc" rows="3" required></textarea>
+        </div>
+        <div class="full-row modal-actions">
+          <button type="submit" class="btn-primary">Сохранить изменения</button>
+          <button type="button" id="cancel-edit-pet-btn" class="btn-secondary">Отмена</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальное окно пожертвования -->
+  <div id="donate-modal" class="modal hidden">
+    <div class="modal-card">
+      <button id="close-donate-btn" class="modal-close">✕</button>
+      <div class="match-pill">💝 Благотворительная помощь</div>
+      <h2 id="donate-modal-title">Помочь питомцу</h2>
+      <p id="donate-modal-sub" class="muted">100% средств поступают на выбранную статью и сразу отражаются в публичном отчёте.</p>
+
+      <form id="donate-form" class="grid-form" style="margin-top:12px;">
+        <input type="hidden" id="don-pet-id" value="" />
+        <div class="form-group full-row">
+          <label>Сумма (BYN)</label>
+          <div class="donate-presets">
+            <button type="button" class="preset-chip donate-preset-btn" data-amount="10">10 BYN</button>
+            <button type="button" class="preset-chip donate-preset-btn active" data-amount="25">25 BYN</button>
+            <button type="button" class="preset-chip donate-preset-btn" data-amount="50">50 BYN</button>
+            <button type="button" class="preset-chip donate-preset-btn" data-amount="100">100 BYN</button>
+          </div>
+          <input id="don-amount" type="number" min="1" max="100000" step="0.5" value="25" required style="margin-top:8px;" />
+        </div>
+
+        <div class="form-group">
+          <label for="don-category">Назначение</label>
+          <select id="don-category">
+            <option value="Корм">Корм</option>
+            <option value="Лечение">Лечение</option>
+            <option value="Передержка">Передержка</option>
+            <option value="Стерилизация">Стерилизация</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="don-name">Ваше имя</label>
+          <input id="don-name" type="text" value="Гость хакатона" maxlength="80" required />
+        </div>
+
+        <div class="form-group full-row">
+          <label for="don-comment">Комментарий (необязательно)</label>
+          <input id="don-comment" type="text" placeholder="Тёплые слова или пожелание приюту" maxlength="300" />
+        </div>
+
+        <div class="full-row modal-actions">
+          <button type="submit" class="btn-primary">Подтвердить пожертвование</button>
+          <button type="button" id="donate-cancel-btn" class="btn-secondary">Отмена</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальное окно мэтча -->
+  <div id="match-modal" class="modal hidden">
+    <div class="modal-card">
+      <button id="close-modal-btn" class="modal-close">✕</button>
+      <div class="match-pill">♥ Взаимный мэтч!</div>
+      <h2 id="match-title">Вы и питомец совпали!</h2>
+      <p id="match-text" class="muted"></p>
+      <div class="checklist-box">
+        <div class="sub-title">Стартовый чек-лист адаптации:</div>
+        <ul id="match-checklist"></ul>
+      </div>
+      <div class="modal-actions">
+        <button id="modal-open-chat-btn" class="btn-primary">Открыть чат →</button>
+        <button id="modal-continue-btn" class="btn-secondary">Продолжить работу</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно содержательного портрета по свайпам -->
+  <div id="portrait-modal" class="modal hidden">
+    <div class="modal-card portrait-modal-card">
+      <button id="close-portrait-btn" class="modal-close">✕</button>
+      <div class="portrait-head">
+        <div id="portrait-emoji" class="portrait-emoji">🐾</div>
+        <div>
+          <span id="portrait-confidence" class="badge-pill">По анкете</span>
+          <h2 id="portrait-archetype" style="margin:6px 0 0;">Ваш образ идеального питомца</h2>
+        </div>
+      </div>
+
+      <div id="portrait-narrative" class="portrait-narrative">Загрузка портрета...</div>
+
+      <div class="portrait-bars">
+        <div class="score-row">
+          <div class="score-label">
+            <span>Склонность по виду (Кошки vs Собаки)</span>
+            <strong id="portrait-species-label">50% / 50%</strong>
+          </div>
+          <div class="species-split-bar">
+            <div id="portrait-species-bar" class="species-cat-fill" style="width:50%"></div>
+          </div>
+        </div>
+
+        <div class="score-row">
+          <div class="score-label">
+            <span>Желаемый темперамент</span>
+            <strong id="portrait-energy-label">Умеренный</strong>
+          </div>
+          <div class="bar-track"><div id="portrait-energy-bar" class="bar-fill teal" style="width:50%"></div></div>
+        </div>
+
+        <div class="score-row">
+          <div class="score-label">
+            <span>Открытость ко «Второму шансу» (Openness)</span>
+            <strong id="portrait-openness-label">72%</strong>
+          </div>
+          <div class="bar-track"><div id="portrait-openness-bar" class="bar-fill amber" style="width:72%"></div></div>
+        </div>
+      </div>
+
+      <div class="portrait-chips-row">
+        <div class="stat-chip">
+          <div class="stat-num" id="portrait-size-chip">—</div>
+          <div class="stat-cap">Комфортный размер</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-num" id="portrait-swipes-chip">0</div>
+          <div class="stat-cap">Сделано свайпов</div>
+        </div>
+        <div class="stat-chip">
+          <div class="stat-num" id="portrait-vuln-chip">0%</div>
+          <div class="stat-cap">Доля внимания уязвимым</div>
+        </div>
+      </div>
+
+      <div class="portrait-traits-grid">
+        <div class="portrait-traits-box">
+          <div class="sub-title">↑ Что вам нравится</div>
+          <div id="portrait-likes-traits" class="tags-row"></div>
+        </div>
+        <div class="portrait-traits-box">
+          <div class="sub-title">↓ Что чаще пропускаете</div>
+          <div id="portrait-dislikes-traits" class="tags-row"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="sub-title">Топ-3 идеальных совпадения для вас прямо сейчас:</div>
+        <div id="portrait-top-matches" class="portrait-matches-grid"></div>
+      </div>
+
+      <div class="modal-actions" style="margin-top:16px;">
+        <button id="portrait-close-footer-btn" class="btn-primary">Вернуться к ленте</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
