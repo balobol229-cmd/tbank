@@ -33,6 +33,16 @@ def _wait_ready(base_url: str, timeout: float = 15.0) -> None:
     raise RuntimeError(f".NET server did not start in {timeout}s: {last_err}")
 
 
+def _login_headers(
+    client: httpx.Client,
+    email: str = "admin@daylapu.by",
+    password: str = "demo123",
+) -> dict[str, str]:
+    resp = client.post("/api/auth/login", json={"email": email, "password": password})
+    assert resp.status_code == 200, resp.text
+    return {"Authorization": f"Bearer {resp.json()['token']}"}
+
+
 def _prepare_isolated_root(tmp_path: Path) -> Path:
     # Copy minimal static & seed data into isolated content root
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
@@ -137,7 +147,9 @@ def test_e2e_jury_core_flow_and_server_restart_persistence(dotnet_server: DotNet
         assert cat_special["total"] > 0
         assert all(item["pet"]["health_status"] == "special_needs" for item in cat_special["items"])
 
-        summary_before = c.get("/api/charity/summary").json()
+        admin_headers = _login_headers(c)
+        summary_before = c.get("/api/charity/summary", headers=admin_headers).json()
+        assert summary_before["scope"] == "owner"
         donated_before = summary_before["total_donated"]
         spent_before = summary_before["total_spent"]
 
@@ -197,6 +209,7 @@ def test_e2e_jury_core_flow_and_server_restart_persistence(dotnet_server: DotNet
 
         e1 = c.post(
             "/api/charity/expenses",
+            headers=admin_headers,
             json={
                 "pet_id": pet_id,
                 "category": "Лечение",
@@ -207,7 +220,7 @@ def test_e2e_jury_core_flow_and_server_restart_persistence(dotnet_server: DotNet
         )
         assert e1.status_code == 200
 
-        summary_mid = c.get("/api/charity/summary").json()
+        summary_mid = c.get("/api/charity/summary", headers=admin_headers).json()
         assert summary_mid["total_donated"] == round(donated_before + 100.0, 2)
         assert summary_mid["total_spent"] == round(spent_before + 32.0, 2)
         assert summary_mid["balance"] == round(summary_mid["total_donated"] - summary_mid["total_spent"], 2)
@@ -223,7 +236,8 @@ def test_e2e_jury_core_flow_and_server_restart_persistence(dotnet_server: DotNet
         assert found_after["total"] == 1
         assert found_after["items"][0]["donations_raised"] == 55.5
 
-        summary_after = c.get("/api/charity/summary").json()
+        admin_headers = _login_headers(c)
+        summary_after = c.get("/api/charity/summary", headers=admin_headers).json()
         assert summary_after["total_donated"] == round(donated_before + 100.0, 2)
         assert summary_after["total_spent"] == round(spent_before + 32.0, 2)
         assert any(d["donor_name"] == "Член Жюри" for d in summary_after["recent_donations"])
@@ -340,8 +354,13 @@ def test_e2e_validation_and_clean_error_responses(dotnet_server: DotNetServerHan
         r4 = c.post("/api/pets", json={"name": "", "species": "dog", "age_months": 12, "description": "коротко"})
         assert r4.status_code == 422
 
-        # Invalid expense
-        r5 = c.post("/api/charity/expenses", json={"category": "Корм", "title": "ab", "amount": 0})
+        # Invalid expense (admin is allowed to reach validation)
+        admin_headers = _login_headers(c)
+        r5 = c.post(
+            "/api/charity/expenses",
+            headers=admin_headers,
+            json={"category": "Корм", "title": "ab", "amount": 0},
+        )
         assert r5.status_code == 422
 
         # Non-existent application decision
@@ -353,6 +372,7 @@ def test_e2e_auth_three_demo_roles_gallery_and_admin_crud(dotnet_server: DotNetS
     """Проверка 3 тестовых ролей (приют/админ/пользователь), регистрации, галереи, карточки питомца и CRUD."""
     with httpx.Client(base_url=dotnet_server.base_url, timeout=10.0) as c:
         # 1. Login all 3 seeded demo accounts
+        role_headers: dict[str, dict[str, str]] = {}
         for email, expected_role in (
             ("shelter@daylapu.by", "shelter"),
             ("admin@daylapu.by", "admin"),
@@ -363,9 +383,51 @@ def test_e2e_auth_three_demo_roles_gallery_and_admin_crud(dotnet_server: DotNetS
             body = r.json()
             assert body["user"]["role"] == expected_role
             assert body["token"].startswith("dl_")
-            me = c.get("/api/auth/me", headers={"Authorization": f"Bearer {body['token']}"})
+            headers = {"Authorization": f"Bearer {body['token']}"}
+            role_headers[expected_role] = headers
+            me = c.get("/api/auth/me", headers=headers)
             assert me.status_code == 200
             assert me.json()["user"]["email"] == email
+
+        # 1b. Role-based dashboard scoping
+        guest_summary = c.get("/api/charity/summary").json()
+        assert guest_summary["scope"] == "public"
+        assert guest_summary["viewer"]["role"] == "guest"
+        assert guest_summary["total_spent"] == 0
+        assert guest_summary["recent_expenses"] == []
+        assert all(cat["spent"] == 0 for cat in guest_summary["by_category"])
+
+        user_summary = c.get("/api/charity/summary", headers=role_headers["user"]).json()
+        assert user_summary["scope"] == "public"
+        assert user_summary["viewer"]["role"] == "user"
+        assert user_summary["viewer"]["id"] == "usr_user"
+        assert user_summary["recent_expenses"] == []
+
+        owner_summary = c.get("/api/charity/summary", headers=role_headers["shelter"]).json()
+        assert owner_summary["scope"] == "owner"
+        assert owner_summary["total_spent"] > 0
+        assert len(owner_summary["recent_expenses"]) > 0
+
+        # User cannot add a shelter expense, guest has no personal dashboard
+        forbidden = c.post(
+            "/api/charity/expenses",
+            headers=role_headers["user"],
+            json={"category": "Корм", "title": "Попытка пользователя", "amount": 10},
+        )
+        assert forbidden.status_code == 403
+        assert c.get("/api/charity/me").status_code == 401
+
+        # Personal donation attribution + /api/charity/me for Anna
+        user_donation = c.post(
+            "/api/donations",
+            headers=role_headers["user"],
+            json={"donor_name": "Анна", "amount": 15.0, "category": "Корм", "comment": "От Анны"},
+        )
+        assert user_donation.status_code == 200
+        assert user_donation.json()["donation"]["user_id"] == "usr_user"
+        me_charity = c.get("/api/charity/me", headers=role_headers["user"]).json()
+        assert me_charity["donations_count"] >= 1
+        assert me_charity["total_donated"] >= 15.0
 
         # 2. Register a new account + wrong password rejection
         reg = c.post(
@@ -386,7 +448,7 @@ def test_e2e_auth_three_demo_roles_gallery_and_admin_crud(dotnet_server: DotNetS
         assert detail["pet"]["id"] == sample_id
         assert len(detail["pet"]["gallery_urls"]) >= 2
 
-        summary = c.get("/api/charity/summary").json()
+        summary = c.get("/api/charity/summary", headers=role_headers["admin"]).json()
         assert len(summary["timeline"]) >= 1
 
         # 4. Shelter Admin CRUD: create -> edit -> delete -> verify after restart

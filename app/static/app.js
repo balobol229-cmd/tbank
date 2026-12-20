@@ -4,6 +4,10 @@ const fromBot = !mini && /^tg_[a-f0-9]{32}$/.test(adomeId);
 let USER_ID = fromBot ? adomeId : "demo_user";
 let botProfile;
 
+function currentUserId() {
+  return state.authUser?.id || USER_ID;
+}
+
 const state = {
   mode: "fair",
   alpha: 0.35,
@@ -27,6 +31,7 @@ const state = {
   activeChatId: null,
   chatSenderRole: "adopter",
   lastMatchedAppId: null,
+  myImpact: null,
 };
 
 function accountFetch(url, options = {}) {
@@ -199,9 +204,8 @@ function showToast(msg) {
 
 // ---------------- Feed & Swipes ----------------
 async function loadRecommendations() {
-  const url = `/api/recommendations?user_id=${encodeURIComponent(USER_ID)}&mode=${state.mode}&alpha=${state.alpha}&beta=${state.beta}&limit=12`;
+  const url = `/api/recommendations?user_id=${encodeURIComponent(currentUserId())}&mode=${state.mode}&alpha=${state.alpha}&beta=${state.beta}&limit=12`;
   const res = await accountFetch(url);
-  if (!res.ok) throw new Error("Не удалось загрузить ленту. Открой приложение заново.");
   const data = await res.json();
   state.queue = data.items || [];
   if (fromBot && botProfile) {
@@ -435,7 +439,7 @@ function renderSessionStats() {
 }
 
 async function refreshMatches() {
-  const res = await accountFetch(`/api/matches/${encodeURIComponent(USER_ID)}`);
+  const res = await accountFetch(`/api/matches/${encodeURIComponent(currentUserId())}`);
   const data = await res.json();
   if (data.session_stats) {
     state.sessionStats = data.session_stats;
@@ -580,7 +584,7 @@ async function performSwipe(action, fromDrag = false) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      user_id: USER_ID,
+      user_id: currentUserId(),
       pet_id: item.pet.id,
       action,
       mode: state.mode,
@@ -677,7 +681,7 @@ document.getElementById("alpha-slider").addEventListener("input", (e) => {
 document.getElementById("alpha-slider").addEventListener("change", () => loadRecommendations());
 
 document.getElementById("reset-demo-btn").addEventListener("click", async () => {
-  await accountFetch(`/api/session/reset?user_id=${encodeURIComponent(USER_ID)}`, { method: "POST" });
+  await accountFetch(`/api/session/reset?user_id=${encodeURIComponent(currentUserId())}`, { method: "POST" });
   state.activeChatId = null;
   state.lastMatchedAppId = null;
   await loadRecommendations();
@@ -687,7 +691,7 @@ document.getElementById("reset-demo-btn").addEventListener("click", async () => 
 
 // ---------------- Profile Tab ----------------
 async function loadProfile() {
-  const res = await accountFetch(`/api/profile/${encodeURIComponent(USER_ID)}`);
+  const res = await accountFetch(`/api/profile/${encodeURIComponent(currentUserId())}`);
   const p = await res.json();
   if (fromBot) botProfile = p;
   document.getElementById("prof-city").value = p.city;
@@ -719,7 +723,7 @@ document.getElementById("prof-openness").addEventListener("input", (e) => {
 document.getElementById("profile-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const payload = {
-    user_id: USER_ID,
+    user_id: currentUserId(),
     city: document.getElementById("prof-city").value,
     preferred_species: document.getElementById("prof-species").value,
     housing: document.getElementById("prof-housing").value,
@@ -731,7 +735,7 @@ document.getElementById("profile-form").addEventListener("submit", async (e) => 
     has_other_pets: document.getElementById("prof-other-pets").checked,
     bio: document.getElementById("prof-bio").value,
   };
-  await accountFetch(`/api/profile/${encodeURIComponent(USER_ID)}`, {
+  await accountFetch(`/api/profile/${encodeURIComponent(currentUserId())}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -796,7 +800,7 @@ function gatherNewPetPayload() {
 
 document.getElementById("assist-btn").addEventListener("click", async () => {
   const base = gatherNewPetPayload();
-  const res = await fetch("/api/pets/assist", {
+  const res = await accountFetch("/api/pets/assist", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -834,7 +838,7 @@ document.getElementById("assist-btn").addEventListener("click", async () => {
 document.getElementById("new-pet-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const payload = gatherNewPetPayload();
-  const res = await fetch("/api/pets", {
+  const res = await accountFetch("/api/pets", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -856,7 +860,7 @@ async function runSimulation() {
   const nUsers = parseInt(document.getElementById("sim-users").value, 10) || 300;
   const alpha = parseFloat(document.getElementById("sim-alpha").value) || 0.35;
 
-  const res = await fetch("/api/simulate", {
+  const res = await accountFetch("/api/simulate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ n_users: nUsers, swipes_per_user: 7, alpha, beta: 0.18 }),
@@ -997,7 +1001,7 @@ function renderParetoSvg(base, curve) {
 
 async function loadModelHealth() {
   try {
-    const res = await fetch("/api/health");
+    const res = await accountFetch("/api/health");
     const data = await res.json();
     const pill = document.getElementById("model-status-pill");
     if (!pill) return;
@@ -1019,7 +1023,7 @@ async function loadKaggleReport() {
   const section = document.getElementById("kaggle-report-section");
   if (!section) return;
   try {
-    const res = await fetch("/api/kaggle-report");
+    const res = await accountFetch("/api/kaggle-report");
     const data = await res.json();
     const m = data.metrics || {};
     const ab = data.ab_summary || null;
@@ -1100,7 +1104,7 @@ document.querySelectorAll("#owner-filters .mode-btn").forEach((btn) => {
 async function loadOwnerApplications() {
   const container = document.getElementById("owner-apps-list");
   if (!container) return;
-  const res = await accountFetch(`/api/applications?user_id=${encodeURIComponent(USER_ID)}&status=${encodeURIComponent(state.ownerFilter)}`);
+  const res = await accountFetch(`/api/applications?user_id=${encodeURIComponent(currentUserId())}&status=${encodeURIComponent(state.ownerFilter)}`);
   const data = await res.json();
   const items = data.items || [];
 
@@ -1255,7 +1259,7 @@ async function loadChats() {
   const winEl = document.getElementById("chat-window");
   if (!listEl || !winEl) return;
 
-  const res = await accountFetch(`/api/chats/${encodeURIComponent(USER_ID)}`);
+  const res = await accountFetch(`/api/chats/${encodeURIComponent(currentUserId())}`);
   const data = await res.json();
   const threads = data.items || [];
 
@@ -1382,7 +1386,7 @@ async function openTastePortraitModal() {
   if (!modal) return;
   modal.classList.remove("hidden");
 
-  const res = await accountFetch(`/api/taste-portrait/${encodeURIComponent(USER_ID)}`);
+  const res = await accountFetch(`/api/taste-portrait/${encodeURIComponent(currentUserId())}`);
   const d = await res.json();
 
   document.getElementById("portrait-emoji").textContent = d.archetype_emoji || "🐾";
@@ -1463,7 +1467,7 @@ async function loadCatalog() {
   if (!grid) return;
 
   try {
-    const res = await fetch(`/api/catalog?${params.toString()}`);
+    const res = await accountFetch(`/api/catalog?${params.toString()}`);
     const data = await res.json();
     const items = data.items || [];
     if (countLabel) {
@@ -1615,7 +1619,7 @@ document.getElementById("donate-form")?.addEventListener("submit", async (e) => 
   }
 
   try {
-    const res = await fetch("/api/donations", {
+    const res = await accountFetch("/api/donations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1638,7 +1642,7 @@ document.getElementById("donate-form")?.addEventListener("submit", async (e) => 
       loadCatalog();
     }
     if (document.getElementById("tab-charity").classList.contains("active")) {
-      renderCharitySummary(data.charity_summary);
+      loadCharitySummary();
     }
   } catch (_err) {
     showToast("Не удалось сохранить пожертвование");
@@ -1648,8 +1652,18 @@ document.getElementById("donate-form")?.addEventListener("submit", async (e) => 
 // ---------------- Charity Summary & Transparency ----------------
 async function loadCharitySummary() {
   try {
-    const res = await fetch("/api/charity/summary");
+    const res = await accountFetch("/api/charity/summary");
     const data = await res.json();
+    if (state.authUser && state.authUser.role === "user") {
+      try {
+        const meRes = await accountFetch("/api/charity/me");
+        state.myImpact = meRes.ok ? await meRes.json() : null;
+      } catch (_meErr) {
+        state.myImpact = null;
+      }
+    } else {
+      state.myImpact = null;
+    }
     renderCharitySummary(data);
   } catch (_err) {
     showToast("Не удалось загрузить отчёт благотворительности");
@@ -1663,12 +1677,62 @@ function renderCharitySummary(data) {
   const expList = document.getElementById("charity-expenses-list");
   if (!kpiGrid || !data) return;
 
+  const staffRole = state.authUser && (state.authUser.role === "shelter" || state.authUser.role === "admin");
+  const scope = data.scope || (staffRole ? "owner" : "public");
+  const isOwner = scope === "owner";
   const totals = data.platform_totals || {};
-  kpiGrid.innerHTML = `
+
+  // Role-aware copy & block visibility: internal expenses stay with the shelter/admin.
+  const titleEl = document.getElementById("charity-title");
+  const subtitleEl = document.getElementById("charity-subtitle");
+  const catsTitleEl = document.getElementById("charity-categories-title");
+  const timelineTitleEl = document.getElementById("charity-timeline-title");
+  const chartsGrid = document.getElementById("charity-charts-grid");
+  const expensesPanel = document.getElementById("charity-expenses-panel");
+  const donutCard = document.getElementById("charity-donut-card");
+  const myImpactPanel = document.getElementById("charity-my-impact");
+
+  if (titleEl) titleEl.textContent = isOwner
+    ? "Итоги и прозрачный отчёт благотворительности"
+    : "Прозрачный отчёт благотворительности";
+  if (subtitleEl) subtitleEl.textContent = isOwner
+    ? "Честная статистика в реальном времени из БД: сколько средств собрано, на что конкретно потрачено и сколько питомцев нашли дом."
+    : "Открытая статистика: сколько средств собрано, на что мы собираем помощь и сколько питомцев нашли дом.";
+  if (catsTitleEl) catsTitleEl.textContent = isOwner
+    ? "Куда идут средства (собрано vs потрачено по статьям)"
+    : "На что собираем средства (по статьям)";
+  if (timelineTitleEl) timelineTitleEl.textContent = isOwner
+    ? "Динамика сборов и расходов по дням (BYN)"
+    : "Динамика сборов по дням (BYN)";
+  expensesPanel?.classList.toggle("hidden", !isOwner);
+  donutCard?.classList.toggle("hidden", !isOwner);
+  // Timeline ("Динамика сборов по дням") and expense charts stay with the shelter/admin.
+  chartsGrid?.classList.toggle("hidden", !isOwner);
+
+  const donatedKpi = `
     <div class="kpi-card">
       <div class="kpi-val" style="color:var(--teal);">${Number(data.total_donated).toFixed(0)} BYN</div>
       <div class="kpi-label">Собрано всего (${data.donations_count} переводов)</div>
     </div>
+  `;
+  const petsKpi = `
+    <div class="kpi-card">
+      <div class="kpi-val">${totals.pets_count || 0}</div>
+      <div class="kpi-label">Питомцев в каталоге (уязвимых: ${totals.vulnerable_count || 0})</div>
+    </div>
+  `;
+  const matchedKpi = `
+    <div class="kpi-card">
+      <div class="kpi-val">${totals.matched_count || 0}</div>
+      <div class="kpi-label">Нашли дом / мэтчей (откликов: ${totals.pending_count || 0})</div>
+    </div>
+  `;
+
+  kpiGrid.innerHTML = isOwner
+    ? `
+    ${donatedKpi}
+    ${petsKpi}
+    ${matchedKpi}
     <div class="kpi-card">
       <div class="kpi-val" style="color:var(--coral);">${Number(data.total_spent).toFixed(0)} BYN</div>
       <div class="kpi-label">Потрачено с отчётом (${data.expenses_count} чеков)</div>
@@ -1677,15 +1741,27 @@ function renderCharitySummary(data) {
       <div class="kpi-val">${Number(data.balance).toFixed(0)} BYN</div>
       <div class="kpi-label">Текущий остаток в фонде</div>
     </div>
-    <div class="kpi-card">
-      <div class="kpi-val">${totals.pets_count || 0}</div>
-      <div class="kpi-label">Питомцев в каталоге (уязвимых: ${totals.vulnerable_count || 0})</div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-val">${totals.matched_count || 0}</div>
-      <div class="kpi-label">Нашли дом / мэтчей (откликов: ${totals.pending_count || 0})</div>
-    </div>
-  `;
+  `
+    : `${donatedKpi}${matchedKpi}`;
+
+  if (myImpactPanel) {
+    const impact = state.myImpact;
+    myImpactPanel.classList.toggle("hidden", !impact);
+    const impactBody = document.getElementById("charity-my-impact-body");
+    if (impact && impactBody) {
+      const pets = impact.helped_pets || [];
+      impactBody.innerHTML = `
+        <div class="ledger-item">
+          <div class="ledger-head">
+            <strong>${Number(impact.total_donated).toFixed(2)} BYN</strong>
+            <span class="muted">${impact.donations_count} переводов</span>
+          </div>
+          <div>${pets.length ? "Помогли питомцам: " + pets.map((p) => `<b>${p.name}</b>`).join(", ") : "Пожертвования в общий фонд приюта"}</div>
+          <div class="muted">Откликов в ожидании: ${impact.pending_count || 0} · Мэтчей: ${impact.matched_count || 0}</div>
+        </div>
+      `;
+    }
+  }
 
   if (catsEl) {
     const maxVal = Math.max(
@@ -1695,14 +1771,20 @@ function renderCharitySummary(data) {
     catsEl.innerHTML = (data.by_category || []).map((c) => {
       const donPct = Math.round((c.donated / maxVal) * 100);
       const expPct = Math.round((c.spent / maxVal) * 100);
+      const expLine = isOwner
+        ? `<span>Собрано: <b>${c.donated.toFixed(0)} BYN</b> · Потрачено: <b>${c.spent.toFixed(0)} BYN</b></span>`
+        : `<span>Собрано: <b>${c.donated.toFixed(0)} BYN</b></span>`;
+      const expBar = isOwner
+        ? `<div class="bar-track" style="margin-top:4px;"><div class="bar-fill coral" style="width:${expPct}%"></div></div>`
+        : "";
       return `
         <div class="charity-cat-row">
           <div class="score-label">
             <strong>${c.category}</strong>
-            <span>Собрано: <b>${c.donated.toFixed(0)} BYN</b> · Потрачено: <b>${c.spent.toFixed(0)} BYN</b></span>
+            ${expLine}
           </div>
           <div class="bar-track"><div class="bar-fill teal" style="width:${donPct}%"></div></div>
-          <div class="bar-track" style="margin-top:4px;"><div class="bar-fill coral" style="width:${expPct}%"></div></div>
+          ${expBar}
         </div>
       `;
     }).join("");
@@ -1724,7 +1806,7 @@ function renderCharitySummary(data) {
       : `<div class="muted">Пожертвований пока нет.</div>`;
   }
 
-  if (expList) {
+  if (expList && isOwner) {
     const exps = data.recent_expenses || [];
     expList.innerHTML = exps.length
       ? exps.map((x) => `
@@ -1740,7 +1822,7 @@ function renderCharitySummary(data) {
       : `<div class="muted">Расходов пока нет.</div>`;
   }
 
-  renderCharityCharts(data);
+  if (isOwner) renderCharityCharts(data);
 }
 
 function renderCharityCharts(data) {
@@ -1780,7 +1862,7 @@ function renderCharityCharts(data) {
         </svg>
         <div class="muted" style="font-size:12px; display:flex; gap:14px; justify-content:center;">
           <span><b style="color:#1d8a7e;">■</b> Собрано</span>
-          <span><b style="color:#e06d53;">■</b> Потрачено</span>
+          ${data.scope === "owner" ? `<span><b style="color:#e06d53;">■</b> Потрачено</span>` : ""}
         </div>
       `;
     }
@@ -1833,7 +1915,7 @@ async function openPetDetailModal(petId, fallbackPet) {
   const modal = document.getElementById("pet-detail-modal");
   if (!modal) return;
   try {
-    const res = await fetch(`/api/pets/${encodeURIComponent(petId)}`);
+    const res = await accountFetch(`/api/pets/${encodeURIComponent(petId)}`);
     if (!res.ok && !(res.status === 404 && fallbackPet)) {
       showToast("Питомец не найден");
       return;
@@ -1922,7 +2004,7 @@ document.getElementById("pd-adopt-btn")?.addEventListener("click", async () => {
     const res = await accountFetch("/api/swipe", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: USER_ID, pet_id: activeDetailPet.id, action: "like", mode: state.mode }),
+      body: JSON.stringify({ user_id: currentUserId(), pet_id: activeDetailPet.id, action: "like", mode: state.mode }),
     });
     const data = await res.json();
     adoptBtn.textContent = "✓ Интерес отмечен! Заявка в приюте";
@@ -1945,6 +2027,8 @@ function updateAuthUI() {
   const btn = document.getElementById("open-auth-btn");
   const logoutBtn = document.getElementById("auth-logout-btn");
   if (!btn) return;
+  const isStaff = state.authUser && (state.authUser.role === "shelter" || state.authUser.role === "admin");
+  document.querySelector(".admin-strip")?.classList.toggle("hidden", !isStaff);
   if (state.authUser) {
     const roleIcon = state.authUser.role === "admin" ? "🛡️" : (state.authUser.role === "shelter" ? "🏠" : "👤");
     btn.textContent = `${roleIcon} ${state.authUser.name.split(" ")[0]}`;
@@ -1996,7 +2080,7 @@ async function signIn(data) {
 }
 
 async function performLogin(email, password) {
-  const res = await fetch("/api/auth/login", {
+  const res = await accountFetch("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
@@ -2028,7 +2112,7 @@ document.getElementById("auth-login-form")?.addEventListener("submit", async (e)
 
 document.getElementById("auth-register-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const res = await fetch("/api/auth/register", {
+  const res = await accountFetch("/api/auth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -2060,7 +2144,7 @@ async function loadAdminPets() {
   const badge = document.getElementById("admin-pets-count");
   if (!list) return;
   try {
-    const res = await fetch("/api/pets");
+    const res = await accountFetch("/api/pets");
     const data = await res.json();
     const items = data.items || [];
     if (badge) badge.textContent = `${items.length} питомцев`;
@@ -2099,7 +2183,7 @@ async function loadAdminPets() {
     list.querySelectorAll(".admin-del-btn").forEach((btn) => {
       btn.addEventListener("click", async () => {
         if (!confirm(`Удалить анкету «${btn.dataset.petName}» из базы данных?`)) return;
-        const delRes = await fetch(`/api/pets/${btn.dataset.petId}`, { method: "DELETE" });
+        const delRes = await accountFetch(`/api/pets/${btn.dataset.petId}`, { method: "DELETE" });
         if (delRes.ok) {
           showToast(`Анкета «${btn.dataset.petName}» удалена из БД`);
           await loadAdminPets();
@@ -2122,7 +2206,7 @@ document.getElementById("cancel-edit-pet-btn")?.addEventListener("click", closeE
 document.getElementById("edit-pet-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const petId = document.getElementById("ep-id").value;
-  const res = await fetch(`/api/pets/${petId}`, {
+  const res = await accountFetch(`/api/pets/${petId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -2153,7 +2237,7 @@ document.getElementById("expense-form")?.addEventListener("submit", async (e) =>
   const receiptNote = document.getElementById("exp-receipt").value.trim();
 
   try {
-    const res = await fetch("/api/charity/expenses", {
+    const res = await accountFetch("/api/charity/expenses", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -2171,7 +2255,7 @@ document.getElementById("expense-form")?.addEventListener("submit", async (e) =>
     document.getElementById("exp-title").value = "";
     document.getElementById("exp-receipt").value = "";
     showToast("Расход добавлен в прозрачный отчёт!");
-    renderCharitySummary(data.charity_summary);
+    loadCharitySummary();
   } catch (_err) {
     showToast("Не удалось сохранить расход");
   }
@@ -2300,6 +2384,7 @@ async function enterMiniApp() {
       }
     } catch {}
   }
+  updateAuthUI();
   await loadModelHealth();
   await loadProfile();
   await loadRecommendations();

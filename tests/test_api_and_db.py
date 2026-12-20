@@ -47,6 +47,7 @@ def test_db_persistence_for_pets_and_charity(tmp_path: Path) -> None:
         amount=75.0,
         category="Корм",
         comment="На корм",
+        user_id="usr_test",
     )
     db.add_expense(
         pet_id=created.id,
@@ -64,6 +65,9 @@ def test_db_persistence_for_pets_and_charity(tmp_path: Path) -> None:
     summary_after = db2.get_charity_summary()
     assert summary_after["total_donated"] == round(summary_before["total_donated"] + 75.0, 2)
     assert summary_after["total_spent"] == round(summary_before["total_spent"] + 40.0, 2)
+    my_donations = db2.get_donations_by_user("usr_test")
+    assert len(my_donations) == 1
+    assert my_donations[0]["user_id"] == "usr_test"
 
 
 def test_api_mvp_scenarios_and_validation() -> None:
@@ -82,7 +86,7 @@ def test_api_mvp_scenarios_and_validation() -> None:
             assert cat_data["total"] > 0
             assert all(item["pet"]["species"] == "dog" for item in cat_data["items"])
 
-            # 3. Charity summary ("Итоги и отчёт")
+            # 3. Charity summary ("Итоги и отчёт") — guest gets a safe public aggregate
             sum_resp = await client.get("/api/charity/summary")
             assert sum_resp.status_code == 200
             sum_data = sum_resp.json()
@@ -90,6 +94,38 @@ def test_api_mvp_scenarios_and_validation() -> None:
             assert "total_spent" in sum_data
             assert "balance" in sum_data
             assert "platform_totals" in sum_data
+            assert sum_data["scope"] == "public"
+            assert sum_data["recent_expenses"] == []
+
+            owner_resp = await client.get(
+                "/api/charity/summary", headers={"X-User-Id": "usr_shelter", "X-User-Role": "shelter"}
+            )
+            assert owner_resp.json()["scope"] == "owner"
+            assert owner_resp.json()["total_spent"] > 0
+
+            # An adopter cannot add shelter expenses
+            forbidden_exp = await client.post(
+                "/api/charity/expenses",
+                headers={"X-User-Id": "usr_user", "X-User-Role": "user"},
+                json={"category": "Корм", "title": "Чужой расход", "amount": 10},
+            )
+            assert forbidden_exp.status_code == 403
+
+            # Donation attribution comes from the viewer, not from the body
+            user_don = await client.post(
+                "/api/donations",
+                headers={"X-User-Id": "usr_api", "X-User-Role": "user"},
+                json={"amount": 12.5, "category": "Корм", "donor_name": "Анна"},
+            )
+            assert user_don.status_code == 200
+            assert user_don.json()["donation"]["user_id"] == "usr_api"
+            me_resp = await client.get(
+                "/api/charity/me", headers={"X-User-Id": "usr_api", "X-User-Role": "user"}
+            )
+            assert me_resp.status_code == 200
+            assert me_resp.json()["donations_count"] >= 1
+            assert me_resp.json()["total_donated"] >= 12.5
+            assert (await client.get("/api/charity/me")).status_code == 401
 
             # 4. Validation: negative donation must return clean 422 without stack trace
             bad_don = await client.post(

@@ -100,6 +100,7 @@ class Database:
                     pet_id TEXT,
                     pet_name TEXT NOT NULL,
                     donor_name TEXT NOT NULL,
+                    user_id TEXT,
                     amount REAL NOT NULL,
                     currency TEXT NOT NULL DEFAULT 'BYN',
                     category TEXT NOT NULL,
@@ -116,10 +117,20 @@ class Database:
                     amount REAL NOT NULL,
                     currency TEXT NOT NULL DEFAULT 'BYN',
                     receipt_note TEXT NOT NULL DEFAULT '',
+                    created_by TEXT,
                     spent_at TEXT NOT NULL
                 );
                 """
             )
+            # Additive migrations for existing DB files
+            for table, column, definition in (
+                ("donations", "user_id", "TEXT"),
+                ("expenses", "created_by", "TEXT"),
+            ):
+                try:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                except sqlite3.OperationalError:
+                    pass
 
     def _seed_initial_data(self) -> None:
         with self._connect() as conn:
@@ -325,6 +336,7 @@ class Database:
         category: str,
         comment: str = "",
         currency: str = "BYN",
+        user_id: Optional[str] = None,
     ) -> dict:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         with self._connect() as conn:
@@ -332,16 +344,17 @@ class Database:
             don_id = f"don_{seq:04d}_{int(datetime.now().timestamp())}"
             conn.execute(
                 """
-                INSERT INTO donations (id, pet_id, pet_name, donor_name, amount, currency, category, comment, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO donations (id, pet_id, pet_name, donor_name, user_id, amount, currency, category, comment, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (don_id, pet_id, pet_name, donor_name, round(float(amount), 2), currency, category, comment, now),
+                (don_id, pet_id, pet_name, donor_name, user_id, round(float(amount), 2), currency, category, comment, now),
             )
         return {
             "id": don_id,
             "pet_id": pet_id,
             "pet_name": pet_name,
             "donor_name": donor_name,
+            "user_id": user_id,
             "amount": round(float(amount), 2),
             "currency": currency,
             "category": category,
@@ -358,6 +371,7 @@ class Database:
         amount: float,
         receipt_note: str = "",
         currency: str = "BYN",
+        created_by: Optional[str] = None,
     ) -> dict:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         with self._connect() as conn:
@@ -365,10 +379,10 @@ class Database:
             exp_id = f"exp_{seq:04d}_{int(datetime.now().timestamp())}"
             conn.execute(
                 """
-                INSERT INTO expenses (id, pet_id, pet_name, category, title, amount, currency, receipt_note, spent_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO expenses (id, pet_id, pet_name, category, title, amount, currency, receipt_note, created_by, spent_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (exp_id, pet_id, pet_name, category, title, round(float(amount), 2), currency, receipt_note, now),
+                (exp_id, pet_id, pet_name, category, title, round(float(amount), 2), currency, receipt_note, created_by, now),
             )
         return {
             "id": exp_id,
@@ -379,6 +393,7 @@ class Database:
             "amount": round(float(amount), 2),
             "currency": currency,
             "receipt_note": receipt_note,
+            "created_by": created_by,
             "spent_at": now,
         }
 
@@ -388,6 +403,14 @@ class Database:
                 "SELECT pet_id, COALESCE(SUM(amount), 0) AS total FROM donations WHERE pet_id IS NOT NULL GROUP BY pet_id"
             ).fetchall()
         return {r["pet_id"]: round(float(r["total"]), 2) for r in rows}
+
+    def get_donations_by_user(self, user_id: str) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM donations WHERE user_id = ? ORDER BY rowid DESC",
+                (user_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     def get_charity_summary(self) -> dict:
         with self._connect() as conn:
