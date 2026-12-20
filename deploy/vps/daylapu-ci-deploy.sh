@@ -17,7 +17,7 @@ if ! tar -tzf "$ARCHIVE" >/dev/null 2>&1; then
     echo "invalid release archive" >&2
     exit 1
 fi
-tar -xzf "$ARCHIVE" -C "$WORK" deploy_release.sh
+tar -xzf "$ARCHIVE" -C "$WORK" ./deploy_release.sh
 
 phone_ssh() {
     ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=8 -o StrictHostKeyChecking=accept-new "$@"
