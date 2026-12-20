@@ -2469,6 +2469,16 @@ async function enterMiniApp() {
       document.querySelector(".mini-nav").hidden = false;
       document.getElementById("mini-owner").hidden = role === "user";
       document.getElementById("mini-list-pet").hidden = role === "user";
+      const miniProfTab = document.getElementById("mini-profile-tab");
+      if (miniProfTab) {
+        if (role === "shelter" || role === "admin") {
+          miniProfTab.dataset.tab = "shelter";
+          miniProfTab.innerHTML = '<span aria-hidden="true">＋</span>Питомец';
+        } else {
+          miniProfTab.dataset.tab = "profile";
+          miniProfTab.innerHTML = '<span aria-hidden="true">♙</span>Анкета';
+        }
+      }
       document.getElementById("mini-role-name").textContent =
         { user: "Пользователь", admin: "Демо · Админ", shelter: "Демо · Приют" }[role];
       switchTab(role === "user" ? "mini-home" : "owner");
