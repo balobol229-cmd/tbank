@@ -1,10 +1,28 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Text.Json;
 using DayLapu.Api.Models;
 using DayLapu.Api.Services;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat([
+        "application/json",
+        "application/javascript",
+        "text/css",
+        "text/html",
+        "image/svg+xml",
+    ]);
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -32,6 +50,7 @@ builder.Services.AddSingleton(riskModel);
 builder.Services.AddSingleton(recommender);
 
 var app = builder.Build();
+app.UseResponseCompression();
 
 // Global clean error handler (no raw stack traces leaked)
 app.Use(async (context, next) =>
@@ -93,6 +112,10 @@ if (Directory.Exists(staticDir))
     {
         FileProvider = new PhysicalFileProvider(staticDir),
         RequestPath = "/static",
+        OnPrepareResponse = ctx =>
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=86400";
+        },
     });
 }
 

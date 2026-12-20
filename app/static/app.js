@@ -332,6 +332,15 @@ function renderCurrentCard() {
     document.getElementById("mini-pet-details")?.addEventListener("click", () => openPetDetailModal(item.pet.id, item.pet));
   }
 
+  // Предзагрузка фото следующих 2 карточек для мгновенного свайпа на 3G
+  for (let lookahead = 1; lookahead <= 2; lookahead++) {
+    const upcoming = state.queue[state.currentIndex + lookahead];
+    if (upcoming?.pet?.image_url) {
+      const preload = new Image();
+      preload.src = upcoming.pet.image_url;
+    }
+  }
+
   updateInspector(item);
 }
 
@@ -586,29 +595,38 @@ async function performSwipe(action, fromDrag = false) {
       mode: state.mode,
     }),
   });
+
+  // Оптимистично показываем следующую карточку сразу после улёта текущей (без задержки сети!)
+  await new Promise(resolve => setTimeout(resolve, 220));
+  const hasLocalNext = state.currentIndex + 1 < state.queue.length;
+  if (hasLocalNext) {
+    state.currentIndex += 1;
+    renderCurrentCard();
+    state.isSwiping = false;
+  }
+
   try {
-    const [response] = await Promise.all([swipePromise, new Promise(resolve => setTimeout(resolve, 260))]);
+    const response = await swipePromise;
     if (!response.ok) throw new Error("swipe");
     const data = await response.json();
     state.opennessEffective = data.openness_effective;
     state.sessionStats = data.session_stats;
     state.tasteInsights = data.taste_insights || [];
+    updateSessionStats();
 
     if (action === "like") {
-      showToast(`⏳ Отклик отправлен хозяину ${item.pet.name}! Ответить можно во вкладке «Кабинет хозяина».`);
+      showToast(`⏳ Отклик отправлен хозяину ${item.pet.name}!`);
     } else if (action === "help") {
       showToast(data.match_message || `Помощь для ${item.pet.name} учтена!`);
-    } else if (data.openness_change > 0) {
-      showToast(`Алгоритм заметил интерес ко «Второму шансу»: Openness +${Math.round(data.openness_change * 100)}%`);
-    } else if (data.openness_change < 0) {
-      showToast(`Лента адаптирована: Openness ${Math.round(data.openness_change * 100)}%`);
     }
 
-    // Мгновенно пересчитываем очередь на сервере с учётом обновлённых вероятностей!
-    await loadRecommendations();
+    // Догружаем очередь в фоне, только когда осталось ≤ 2 карточек
+    if (!hasLocalNext || (state.queue.length - state.currentIndex) <= 2) {
+      await loadRecommendations();
+    }
   } catch {
-    renderCurrentCard();
-    showToast("Не удалось обновить ленту. Проверь соединение и обнови страницу.");
+    if (!hasLocalNext) renderCurrentCard();
+    showToast("Не удалось обновить ленту. Проверь соединение.");
   } finally {
     state.isSwiping = false;
   }
@@ -1990,9 +2008,11 @@ async function signIn(data) {
   if (!mini) localStorage.setItem("daylapu_auth", JSON.stringify(data));
   updateAuthUI();
   closeAuthModal();
-  await loadProfile();
-  await loadRecommendations();
-  await loadOwnerApplications();
+  await Promise.all([
+    loadProfile(),
+    loadRecommendations(),
+    loadOwnerApplications(),
+  ]);
 }
 
 async function performLogin(email, password) {
@@ -2300,9 +2320,11 @@ async function enterMiniApp() {
       }
     } catch {}
   }
-  await loadModelHealth();
-  await loadProfile();
-  await loadRecommendations();
-  await loadCatalog();
-  await loadOwnerApplications();
+  await Promise.all([
+    loadModelHealth(),
+    loadProfile(),
+    loadRecommendations(),
+    loadCatalog(),
+    loadOwnerApplications(),
+  ]);
 })();
