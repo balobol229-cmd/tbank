@@ -352,7 +352,8 @@ input[type="range"] {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
 }
 
-.charity-kpi-grid {
+.charity-kpi-grid,
+.kpi-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
 }
 
@@ -426,7 +427,8 @@ input[type="range"] {
   .catalog-filters,
   .charts-grid,
   .charity-ledger-grid,
-  .charity-kpi-grid {
+  .charity-kpi-grid,
+  .kpi-grid {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 
