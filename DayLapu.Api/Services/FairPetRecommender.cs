@@ -795,6 +795,11 @@ public sealed class FairPetRecommender
         }
     }
 
+    public string ApplicationUserId(string applicationId)
+    {
+        lock (_sync) return _applications[applicationId].UserId;
+    }
+
     public ApplicationItem DecideApplication(string applicationId, string decision, string feedback)
     {
         lock (_sync)

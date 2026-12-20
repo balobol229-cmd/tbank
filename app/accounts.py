@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import time
 from urllib.parse import parse_qsl
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
@@ -27,6 +28,7 @@ class Registration(Login):
 
 class Launch(BaseModel):
     init_data: str
+    role: Literal["user", "shelter", "admin"]
 
 
 def telegram_id(data: str) -> int:
@@ -97,7 +99,7 @@ def login(payload: Login, request: Request):
     with request.app.state.db._connect() as conn:
         row = conn.execute("SELECT id,password_hash FROM users WHERE email=?",
                            (payload.email.strip().lower(),)).fetchone()
-        if row:
+        if row and row["password_hash"] != "!":
             salt, expected = map(base64.b64decode, row["password_hash"].split(":"))
             digest = hashlib.pbkdf2_hmac("sha256", payload.password.encode(), salt, 10000)
             if hmac.compare_digest(digest, expected):
@@ -117,15 +119,26 @@ def me(request: Request):
 @router.post("/telegram")
 def telegram(payload: Launch, request: Request):
     tg = telegram_id(payload.init_data)
-    uid = session_user(request)
-    if "authorization" in request.headers and not uid:
-        raise HTTPException(401, "Войди снова.")
+    role = payload.role
     with request.app.state.db._connect() as conn:
-        if uid:
-            conn.execute("INSERT OR IGNORE INTO telegram_links(telegram_id,user_id) VALUES (?,?)", (tg, uid))
-        row = conn.execute("SELECT user_id FROM telegram_links WHERE telegram_id=?", (tg,)).fetchone()
-        if uid and (not row or row[0] != uid):
-            raise HTTPException(409, "Этот аккаунт уже связан с другим профилем.")
-        if not row:
-            return {"status": "unlinked"}
-        return issue(conn, row[0])
+        conn.execute("BEGIN IMMEDIATE")
+        if role == "user":
+            linked = conn.execute("""
+                SELECT u.id FROM telegram_links l JOIN users u ON u.id=l.user_id
+                WHERE l.telegram_id=? AND u.role='user' AND u.id != 'usr_user'
+            """, (tg,)).fetchone()
+            if linked:
+                return issue(conn, linked["id"])
+        uid = "usr_" + (secrets.token_hex(16) if role == "user" else role)
+        name = {"user": "Друг животных", "admin": "Администратор платформы",
+                "shelter": "Приют «Доброе сердце»"}[role]
+        conn.execute("""
+            INSERT INTO users(id,name,email,password_hash,role,created_at)
+            VALUES (?,?,?,'!',?,datetime('now')) ON CONFLICT(id) DO NOTHING
+        """, (uid, name, uid + "@telegram.invalid", role))
+        if role == "user":
+            conn.execute("""
+                INSERT INTO telegram_links(telegram_id,user_id) VALUES (?,?)
+                ON CONFLICT(telegram_id) DO UPDATE SET user_id=excluded.user_id
+            """, (tg, uid))
+        return issue(conn, uid)

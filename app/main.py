@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.accounts import require_owner, router as accounts_router
+from app.accounts import require_owner, session_user, router as accounts_router
 from app.db import Database
 from app.ml.recommender import FairPetRecommender
 from app.ml.simulator import run_ab_simulation
@@ -356,6 +356,8 @@ def list_applications(request: Request,
     user_id: str | None = Query(default=None),
     status: str | None = Query(default=None),
 ) -> dict:
+    if not user_id:
+        user_id = session_user(request) or "demo_user"
     require_owner(request, user_id)
     all_apps = recommender.list_applications(user_id=user_id, status=None)
     filtered = recommender.list_applications(user_id=user_id, status=status)
@@ -367,7 +369,10 @@ def list_applications(request: Request,
 
 
 @app.post("/api/applications/{application_id}/decision", response_model=ApplicationItem)
-def decide_application(application_id: str, payload: OwnerDecisionRequest) -> ApplicationItem:
+def decide_application(request: Request, application_id: str, payload: OwnerDecisionRequest) -> ApplicationItem:
+    application = recommender.applications.get(application_id)
+    if application:
+        require_owner(request, application.user_id)
     try:
         return recommender.decide_application(
             application_id=application_id,
@@ -386,7 +391,10 @@ def list_chats(request: Request, user_id: str) -> dict:
 
 
 @app.post("/api/chats/{application_id}/messages", response_model=ChatMessage)
-def send_chat_message(application_id: str, payload: SendMessageRequest) -> ChatMessage:
+def send_chat_message(request: Request, application_id: str, payload: SendMessageRequest) -> ChatMessage:
+    application = recommender.applications.get(application_id)
+    if application:
+        require_owner(request, application.user_id)
     try:
         return recommender.send_chat_message(
             application_id=application_id,

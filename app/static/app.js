@@ -43,6 +43,13 @@ function switchTab(target) {
     p.classList.toggle("active", p.id === `tab-${target}`);
   });
   document.body.classList.toggle("swiper-open", target === "feed");
+  if (mini) {
+    document.querySelectorAll(".mini-nav button").forEach(button => {
+      if (button.dataset.tab === target) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
+    window.scrollTo(0, 0);
+  }
   if (target !== "feed") {
     closeInspectorDrawer();
   }
@@ -212,6 +219,10 @@ async function loadRecommendations() {
   await refreshMatches();
 }
 
+function escapeMiniText(value) {
+  return String(value || "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
 function buildCardInnerHtml(item, isActive) {
   const { pet, scores, reasons } = item;
   const heroMedia = pet.image_url
@@ -236,8 +247,16 @@ function buildCardInnerHtml(item, isActive) {
     `
     : "";
 
+  const shelterPanel = mini ? `
+    <div class="mini-shelter-panel">
+      <span class="mini-shelter-icon" aria-hidden="true">⌂</span>
+      <div><strong>${escapeMiniText(pet.shelter_name)}</strong><small>${escapeMiniText(pet.city)}</small></div>
+      ${isActive ? '<button type="button" id="mini-pet-details" aria-label="Подробнее о питомце">ⓘ</button>' : ""}
+    </div>` : "";
+
   return `
     <div class="pet-hero">
+      ${shelterPanel}
       ${heroMedia}
       ${stampsHtml}
       <div class="hero-badges">
@@ -305,10 +324,12 @@ function renderCurrentCard() {
     requestAnimationFrame(() => container.classList.remove("card-enter"));
   });
 
-  // Не показываем следующую карточку заранее до завершения свайпа
   if (nextCard) {
-    nextCard.classList.add("hidden");
-    nextCard.innerHTML = "";
+    nextCard.classList.toggle("hidden", !mini || !nextItem);
+    nextCard.innerHTML = mini && nextItem ? buildCardInnerHtml(nextItem, false) : "";
+  }
+  if (mini) {
+    document.getElementById("mini-pet-details")?.addEventListener("click", () => openPetDetailModal(item.pet.id, item.pet));
   }
 
   updateInspector(item);
@@ -1211,7 +1232,7 @@ async function loadOwnerApplications() {
 }
 
 async function decideApplication(applicationId, decision, feedback) {
-  const res = await fetch(`/api/applications/${encodeURIComponent(applicationId)}/decision`, {
+  const res = await accountFetch(`/api/applications/${encodeURIComponent(applicationId)}/decision`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ decision, feedback }),
@@ -1808,16 +1829,16 @@ function renderCharityCharts(data) {
 // ---------------- Pet Detail Modal (Карточка питомца + Галерея + Забрать в семью) ----------------
 let activeDetailPet = null;
 
-async function openPetDetailModal(petId) {
+async function openPetDetailModal(petId, fallbackPet) {
   const modal = document.getElementById("pet-detail-modal");
   if (!modal) return;
   try {
-    const res = await fetch(`/api/pets/${petId}`);
-    if (!res.ok) {
+    const res = await fetch(`/api/pets/${encodeURIComponent(petId)}`);
+    if (!res.ok && !(res.status === 404 && fallbackPet)) {
       showToast("Питомец не найден");
       return;
     }
-    const data = await res.json();
+    const data = res.ok ? await res.json() : { pet: fallbackPet };
     const pet = data.pet;
     activeDetailPet = pet;
 
@@ -1993,7 +2014,7 @@ async function performLogin(email, password) {
   }
 }
 
-document.querySelectorAll(".demo-role-btn").forEach((btn) => {
+document.querySelectorAll("#auth-modal .demo-role-btn").forEach((btn) => {
   btn.addEventListener("click", () => performLogin(btn.dataset.email, btn.dataset.pass));
 });
 
@@ -2157,7 +2178,7 @@ document.getElementById("expense-form")?.addEventListener("submit", async (e) =>
 });
 
 // Fullscreen swiper controls
-document.getElementById("fs-close-swiper-btn")?.addEventListener("click", () => switchTab("catalog"));
+document.getElementById("fs-close-swiper-btn")?.addEventListener("click", () => switchTab(mini ? "mini-home" : "catalog"));
 document.getElementById("catalog-open-swiper-btn")?.addEventListener("click", () => switchTab("feed"));
 document.getElementById("fs-toggle-inspector-btn")?.addEventListener("click", () => {
   const drawer = document.getElementById("fs-inspector-drawer");
@@ -2167,40 +2188,50 @@ document.getElementById("fs-toggle-inspector-btn")?.addEventListener("click", ()
 document.getElementById("fs-close-inspector-btn")?.addEventListener("click", closeInspectorDrawer);
 document.getElementById("fs-inspector-backdrop")?.addEventListener("click", closeInspectorDrawer);
 
+function applyMiniTheme(theme) {
+  document.body.dataset.miniTheme = theme;
+  document.querySelectorAll("button[data-mini-theme]").forEach(button => {
+    const next = theme === "dark" ? "Светлая тема" : "Тёмная тема";
+    button.textContent = theme === "dark" ? "☀" : "☾";
+    button.setAttribute("aria-label", next);
+    button.title = next;
+  });
+  const color = theme === "dark" ? "#14191b" : "#f4f6f2";
+  window.Telegram?.WebApp?.setHeaderColor?.(color);
+  window.Telegram?.WebApp?.setBackgroundColor?.(color);
+}
+
 async function enterMiniApp() {
   const dialog = document.getElementById("mini-auth");
-  const form = document.getElementById("mini-form");
+  const roles = document.getElementById("mini-roles");
   const info = document.getElementById("mini-info");
-  const error = document.getElementById("mini-error");
-  const mode = document.getElementById("mini-mode");
-  const submit = form.querySelector('[type="submit"]');
-  const fields = form.elements;
   const initData = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
   dialog.oncancel = event => event.preventDefault();
-  dialog.showModal();
   document.body.classList.add("mini-app");
+  const themeKey = "daylapu_mini_theme";
+  const defaultTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  applyMiniTheme(localStorage.getItem(themeKey) || defaultTheme);
+  dialog.showModal();
+  document.querySelectorAll("button[data-mini-theme]").forEach(button => {
+    button.hidden = false;
+    button.onclick = () => {
+      const theme = document.body.dataset.miniTheme === "dark" ? "light" : "dark";
+      localStorage.setItem(themeKey, theme);
+      applyMiniTheme(theme);
+    };
+  });
+  document.querySelectorAll("[data-mini-open]").forEach(button => {
+    button.onclick = () => switchTab(button.dataset.miniOpen);
+  });
+  document.getElementById("mini-change-role").onclick = () => {
+    info.textContent = "Выбери режим входа.";
+    dialog.showModal();
+  };
   document.getElementById("open-auth-btn").hidden = true;
   document.getElementById("catalog-open-swiper-btn").textContent = "Начать поиск  →";
 
-  async function post(path, body, token) {
-    const headers = { "Content-Type": "application/json" };
-    if (token) headers.Authorization = "Bearer " + token;
-    const response = await fetch("/api/auth/" + path, {
-      method: "POST", headers, body: JSON.stringify(body),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "Не удалось войти.");
-    return data;
-  }
-
-  async function openSite(data) {
-    await signIn(data);
-    switchTab("catalog");
-    form.reset();
-    dialog.close();
-  }
-
   if (!initData) {
+    roles.classList.add("hidden");
     info.textContent = "Открой приложение кнопкой в чате Telegram.";
     return;
   }
@@ -2209,49 +2240,37 @@ async function enterMiniApp() {
   sdk.onload = () => {
     window.Telegram?.WebApp?.ready();
     window.Telegram?.WebApp?.expand();
+    applyMiniTheme(localStorage.getItem(themeKey) || window.Telegram?.WebApp?.colorScheme || defaultTheme);
   };
   document.head.append(sdk);
-  const launch = { init_data: initData };
-  const existing = await post("telegram", launch);
-  if (existing.status === "ok") return openSite(existing);
-
-  let registering = true;
-  info.textContent = "Создай аккаунт сайта и привяжи его к Telegram.";
-  form.hidden = false;
-  mode.onclick = () => {
-    registering = !registering;
-    document.getElementById("mini-title").textContent = registering ? "Регистрация" : "Вход";
-    info.textContent = registering ? "Создай аккаунт сайта и привяжи его к Telegram."
-      : "Войди с почтой и паролем сайта для привязки к Telegram.";
-    document.getElementById("mini-confirm").hidden = !registering;
-    fields.confirmation.disabled = !registering;
-    fields.password.autocomplete = registering ? "new-password" : "current-password";
-    fields.password.minLength = registering ? 6 : 1;
-    fields.password.placeholder = registering ? "От 6 символов" : "Пароль сайта";
-    submit.textContent = registering ? "Создать аккаунт" : "Войти и привязать";
-    mode.textContent = registering ? "Уже есть аккаунт? Войти" : "Создать аккаунт";
-    error.textContent = "";
-  };
-  form.onsubmit = async event => {
-    event.preventDefault();
-    if (submit.disabled) return;
-    if (registering && fields.password.value !== fields.confirmation.value) {
-      error.textContent = "Пароли не совпадают.";
-      return;
-    }
-    error.textContent = "";
-    submit.disabled = mode.disabled = true;
+  roles.onclick = async event => {
+    const button = event.target.closest("button[data-role]");
+    if (!button || button.disabled) return;
+    const buttons = roles.querySelectorAll("button");
+    buttons.forEach(el => { el.disabled = true; });
+    info.textContent = "Открываем профиль…";
     try {
-      const credentials = { email: fields.email.value.trim(), password: fields.password.value };
-      if (registering) credentials.name = "Друг животных";
-      const account = await post(registering ? "register" : "login", credentials);
-      if (registering) mode.onclick();
-      const linked = await post("telegram", launch, account.token);
-      await openSite(linked);
-    } catch (err) {
-      error.textContent = err.message;
-    } finally {
-      submit.disabled = mode.disabled = false;
+      const response = await fetch("/api/auth/telegram", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ init_data: initData, role: button.dataset.role }),
+      });
+      const account = await response.json();
+      if (!response.ok) throw new Error(account.detail || "Не удалось войти.");
+      await signIn(account);
+      const role = account.user.role;
+      document.querySelector(".mini-top").hidden = false;
+      document.querySelector(".mini-nav").hidden = false;
+      document.getElementById("mini-owner").hidden = role === "user";
+      document.getElementById("mini-list-pet").hidden = role === "user";
+      document.getElementById("mini-role-name").textContent =
+        { user: "Пользователь", admin: "Демо · Админ", shelter: "Демо · Приют" }[role];
+      switchTab(role === "user" ? "mini-home" : "owner");
+      dialog.close();
+      buttons.forEach(el => { el.disabled = false; });
+    } catch (error) {
+      info.textContent = error.message;
+      buttons.forEach(el => { el.disabled = false; });
     }
   };
 }

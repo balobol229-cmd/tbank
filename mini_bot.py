@@ -48,7 +48,7 @@ def run():
                     chat = update.get("message", {}).get("chat", {})
                     if chat.get("type") == "private":
                         call("sendMessage", chat_id=chat["id"],
-                             text="Открой сайт, чтобы зарегистрироваться по почте или войти и выбрать питомца.",
+                             text="Открой «Дай Лапу» и выбери роль. В режиме «Пользователь» у тебя будет своя подборка питомцев.",
                              reply_markup={"inline_keyboard": [[button]]})
                     offset = update["update_id"] + 1
             except (RuntimeError, httpx.HTTPError):

@@ -147,18 +147,16 @@ void RequireOwner(HttpRequest request, string? id)
         throw new UnauthorizedAccessException("Войди в свой аккаунт.");
 }
 
-app.MapPost("/api/auth/telegram", (TelegramLaunch launch, HttpRequest request) =>
+app.MapPost("/api/auth/telegram", (TelegramLaunch launch) =>
 {
     var secret = builder.Configuration["MINI_BOT_TOKEN"];
     if (string.IsNullOrWhiteSpace(secret))
         return Results.Json(new { detail = "Вход через Telegram пока не настроен." }, statusCode: 503);
     if (launch.VerifiedId(secret) is not long tg)
         return Results.Json(new { detail = "Открой приложение заново из Telegram." }, statusCode: 401);
-    var current = SessionUser(request);
-    if (request.Headers.ContainsKey("Authorization") && current == null)
-        return Results.Unauthorized();
-    var id = db.TelegramAccount(tg, current);
-    if (id == null) return Results.Ok(new { status = "unlinked" });
+    if (launch.Role is not ("user" or "shelter" or "admin"))
+        return ValidationError("Выбери роль.");
+    var id = db.TelegramAccount(tg, launch.Role);
     var user = db.GetUserById(id);
     if (user == null) return Results.Unauthorized();
     return Results.Ok(new { status = "ok", token = IssueToken(id), user });
@@ -485,6 +483,7 @@ app.MapGet("/api/matches/{userId}", (HttpRequest request, string userId) =>
 
 app.MapGet("/api/applications", (HttpRequest request, string? user_id = null, string? status = null) =>
 {
+    if (string.IsNullOrWhiteSpace(user_id)) user_id = SessionUser(request) ?? "demo_user";
     RequireOwner(request, user_id);
     var allApps = recommender.ListApplications(user_id, null);
     var filtered = recommender.ListApplications(user_id, status);
@@ -496,8 +495,9 @@ app.MapGet("/api/applications", (HttpRequest request, string? user_id = null, st
     });
 });
 
-app.MapPost("/api/applications/{applicationId}/decision", (string applicationId, OwnerDecisionRequest payload) =>
+app.MapPost("/api/applications/{applicationId}/decision", (HttpRequest request, string applicationId, OwnerDecisionRequest payload) =>
 {
+    RequireOwner(request, recommender.ApplicationUserId(applicationId));
     if (payload.Decision is not ("approve" or "reject"))
         return ValidationError("Решение должно быть approve или reject.");
     return Results.Ok(recommender.DecideApplication(applicationId, payload.Decision, payload.Feedback ?? ""));
@@ -509,8 +509,9 @@ app.MapGet("/api/chats/{userId}", (HttpRequest request, string userId) =>
     return Results.Ok(new { items = recommender.ListChats(userId) });
 });
 
-app.MapPost("/api/chats/{applicationId}/messages", (string applicationId, SendMessageRequest payload) =>
+app.MapPost("/api/chats/{applicationId}/messages", (HttpRequest request, string applicationId, SendMessageRequest payload) =>
 {
+    RequireOwner(request, recommender.ApplicationUserId(applicationId));
     if (string.IsNullOrWhiteSpace(payload.Text) || payload.Text.Trim().Length > 1000)
         return ValidationError("Текст сообщения должен быть от 1 до 1000 символов.");
     return Results.Ok(recommender.SendChatMessage(applicationId, payload.Sender, payload.Text));

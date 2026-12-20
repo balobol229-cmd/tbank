@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace DayLapu.Api.Services;
 
-public record TelegramLaunch(string InitData)
+public record TelegramLaunch(string InitData, string Role)
 {
     public long? VerifiedId(string? token)
     {

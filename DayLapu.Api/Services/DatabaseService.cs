@@ -510,22 +510,53 @@ public sealed class DatabaseService
         };
     }
 
-    public string? TelegramAccount(long telegramId, string? userId)
+    public string TelegramAccount(long telegramId, string role)
     {
         using var conn = OpenConnection();
+        using var tx = conn.BeginTransaction();
         using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
         cmd.Parameters.AddWithValue("$tg", telegramId);
-        if (userId != null)
+        if (role == "user")
         {
-            cmd.CommandText = "INSERT OR IGNORE INTO telegram_links(telegram_id,user_id) VALUES ($tg,$uid)";
-            cmd.Parameters.AddWithValue("$uid", userId);
+            cmd.CommandText = """
+                SELECT u.id FROM telegram_links l JOIN users u ON u.id=l.user_id
+                WHERE l.telegram_id=$tg AND u.role='user' AND u.id != 'usr_user'
+                """;
+            if (cmd.ExecuteScalar() is string previous)
+            {
+                tx.Commit();
+                return previous;
+            }
+        }
+
+        // Only demo roles are shared. Telegram accounts have no password login.
+        var id = role == "user" ? $"usr_{Guid.NewGuid():N}" : $"usr_{role}";
+        var name = role switch
+        {
+            "shelter" => "Приют «Доброе сердце»",
+            "admin" => "Администратор платформы",
+            _ => "Друг животных",
+        };
+        cmd.CommandText = """
+            INSERT INTO users (id,name,email,password_hash,role,created_at)
+            VALUES ($uid,$name,$email,'!',$role,datetime('now')) ON CONFLICT(id) DO NOTHING
+            """;
+        cmd.Parameters.AddWithValue("$uid", id);
+        cmd.Parameters.AddWithValue("$name", name);
+        cmd.Parameters.AddWithValue("$role", role);
+        cmd.Parameters.AddWithValue("$email", $"{id}@telegram.invalid");
+        cmd.ExecuteNonQuery();
+        if (role == "user")
+        {
+            cmd.CommandText = """
+                INSERT INTO telegram_links(telegram_id,user_id) VALUES ($tg,$uid)
+                ON CONFLICT(telegram_id) DO UPDATE SET user_id=excluded.user_id
+                """;
             cmd.ExecuteNonQuery();
         }
-        cmd.CommandText = "SELECT user_id FROM telegram_links WHERE telegram_id=$tg";
-        var linked = cmd.ExecuteScalar() as string;
-        if (userId != null && linked != userId)
-            throw new InvalidOperationException("Этот аккаунт уже связан с другим профилем.");
-        return linked;
+        tx.Commit();
+        return id;
     }
 
     public AuthUserDto? GetUserById(string userId)
