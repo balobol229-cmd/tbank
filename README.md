@@ -127,7 +127,7 @@ flowchart LR
 | **Бонус 01 · Регистрация и вход** | SQLite `users` + PBKDF2-хэш пароля, **3 тестовых входа в 1 клик** | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` |
 | **Бонус 02 · Поиск и фильтры** | Поиск по тексту + фильтры: вид, здоровье, возраст, **город**, сортировка | `GET /api/catalog?...` |
 | **Бонус 03 · Галерея фото** | Массив `gallery_urls` в БД, загрузка нескольких фото, миниатюры | `POST /api/pets`, `GET /api/pets/{id}` |
-| **Бонус 04 · Telegram-бот** | Листание каталога с фото, «Забрать в семью», донат 25 BYN, авто-алерты о новых питомцах | [`telegram_bot.py`](telegram_bot.py) |
+| **Бонус 04 · Telegram-бот и Mini App** | Бот с каталогом/усыновлением/донатами/алертами ([`telegram_bot.py`](telegram_bot.py)) + **Telegram Mini App** (`?mini=1`, [`mini_bot.py`](mini_bot.py)) с HMAC-SHA256 проверкой `initData`, выбором роли и **персональной лентой свайпов** для каждого Telegram-пользователя | `POST /api/auth/telegram`, [`TelegramLaunch.cs`](DayLapu.Api/Services/TelegramLaunch.cs) |
 | **Бонус 05 · Админка приюта** | Редактирование и удаление питомцев + одобрение/отклонение заявок и чат | `PUT /api/pets/{id}`, `DELETE /api/pets/{id}`, `POST /api/applications/{id}/decision` |
 | **Бонус 06 · Аналитика сборов** | Живые SVG-графики динамики сборов по дням и структуры расходов | `GET /api/charity/summary` (`timeline`, `by_category`) |
 | **Бонус · Мобильный Fair-AI свайпер** | Полноэкранное окно `100dvh`, жесты пальцем, живая панель `⚙️ ML` рядом с карточкой, A/B-симулятор | `GET /api/recommendations`, `POST /api/simulate`, `GET /api/taste-portrait/{id}` |
@@ -165,6 +165,7 @@ flowchart LR
 ├── docker-compose.yml                 # ASP.NET Core + Cloudflare Tunnel (HTTPS)
 ├── .env.example                       # Шаблон переменных окружения для Telegram-бота
 ├── telegram_bot.py                    # Telegram-бот (каталог, усыновление, донаты, новые животные)
+├── mini_bot.py                        # Отдельный Telegram-бот запуска Mini App (?mini=1)
 ├── DayLapu.Api/                       # Активный бэкенд (ASP.NET Core .NET 10)
 │   ├── DayLapu.Api.csproj
 │   ├── Dockerfile
@@ -174,7 +175,8 @@ flowchart LR
 │       ├── DatabaseService.cs         # SQLite (6 таблиц, PBKDF2, параметризованный SQL)
 │       ├── FairPetRecommender.cs      # 3-слойный Fair-AI реранкер + онлайн Rocchio + чаты
 │       ├── AdoptionRiskModel.cs       # Расчёт Underdog Risk Score + объяснение факторов
-│       └── AbSimulator.cs             # A/B-симулятор Baseline CTR vs Fair-AI
+│       ├── AbSimulator.cs             # A/B-симулятор Baseline CTR vs Fair-AI
+│       └── TelegramLaunch.cs          # HMAC-SHA256 верификация Telegram Mini App initData
 ├── app/
 │   ├── static/                        # Мобильный SPA (index.html, app.js, styles.css, 36 фото)
 │   └── ml/                            # Python-прототип ML (для pytest-метрик и Kaggle joblib)
@@ -217,9 +219,9 @@ docker compose up -d --build
 Invoke-RestMethod http://127.0.0.1:2000/quicktunnel
 ```
 
-### Вариант 3. Запуск Telegram-бота (опционально)
+### Вариант 3. Запуск Telegram-бота и Telegram Mini App (опционально)
 
-Бот работает поверх запущенного `.NET`-сервера (порт `8000`) через long-polling — публичный домен не обязателен:
+Обычный бот работает поверх запущенного `.NET`-сервера (порт `8000`) через long-polling — публичный домен не обязателен:
 
 ```powershell
 pip install httpx
@@ -227,6 +229,14 @@ Copy-Item .env.example .env
 # Впишите TELEGRAM_BOT_TOKEN в .env (файл в .gitignore, в git не попадает)
 python telegram_bot.py
 ```
+
+Для запуска **Telegram Mini App** (`?mini=1` с выбором роли и персональной историей свайпов на каждого Telegram-пользователя) укажите в `.env` публичный HTTPS-адрес `WEBAPP_URL` (например, из Cloudflare Tunnel) и отдельный `MINI_BOT_TOKEN`, затем запустите:
+
+```powershell
+python mini_bot.py
+```
+
+Бэкенд `.NET` проверяет подпись `initData` через HMAC-SHA256 ([`TelegramLaunch.cs`](DayLapu.Api/Services/TelegramLaunch.cs), окно свежести 15 минут) с использованием переменной `MINI_BOT_TOKEN` (передаётся в `docker-compose.yml` или окружение).
 
 ### Запуск всех тестов
 

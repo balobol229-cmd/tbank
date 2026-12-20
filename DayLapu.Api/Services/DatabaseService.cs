@@ -82,6 +82,11 @@ public sealed class DatabaseService
                 created_at TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS telegram_links (
+                telegram_id INTEGER PRIMARY KEY,
+                user_id TEXT NOT NULL UNIQUE REFERENCES users(id)
+            );
+
             CREATE TABLE IF NOT EXISTS user_profiles (
                 user_id TEXT PRIMARY KEY,
                 data_json TEXT NOT NULL,
@@ -503,6 +508,55 @@ public sealed class DatabaseService
             Email = r.GetString(2),
             Role = r.GetString(4),
         };
+    }
+
+    public string TelegramAccount(long telegramId, string role)
+    {
+        using var conn = OpenConnection();
+        using var tx = conn.BeginTransaction();
+        using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.Parameters.AddWithValue("$tg", telegramId);
+        if (role == "user")
+        {
+            cmd.CommandText = """
+                SELECT u.id FROM telegram_links l JOIN users u ON u.id=l.user_id
+                WHERE l.telegram_id=$tg AND u.role='user' AND u.id != 'usr_user'
+                """;
+            if (cmd.ExecuteScalar() is string previous)
+            {
+                tx.Commit();
+                return previous;
+            }
+        }
+
+        // Only demo roles are shared. Telegram accounts have no password login.
+        var id = role == "user" ? $"usr_{Guid.NewGuid():N}" : $"usr_{role}";
+        var name = role switch
+        {
+            "shelter" => "Приют «Доброе сердце»",
+            "admin" => "Администратор платформы",
+            _ => "Друг животных",
+        };
+        cmd.CommandText = """
+            INSERT INTO users (id,name,email,password_hash,role,created_at)
+            VALUES ($uid,$name,$email,'!',$role,datetime('now')) ON CONFLICT(id) DO NOTHING
+            """;
+        cmd.Parameters.AddWithValue("$uid", id);
+        cmd.Parameters.AddWithValue("$name", name);
+        cmd.Parameters.AddWithValue("$role", role);
+        cmd.Parameters.AddWithValue("$email", $"{id}@telegram.invalid");
+        cmd.ExecuteNonQuery();
+        if (role == "user")
+        {
+            cmd.CommandText = """
+                INSERT INTO telegram_links(telegram_id,user_id) VALUES ($tg,$uid)
+                ON CONFLICT(telegram_id) DO UPDATE SET user_id=excluded.user_id
+                """;
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+        return id;
     }
 
     public AuthUserDto? GetUserById(string userId)

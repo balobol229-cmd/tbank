@@ -4,9 +4,25 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Дай Лапу · Fair-AI Платформа пристройства животных</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=tg-native-1" />
 </head>
 <body class="swiper-open">
+  <dialog id="mini-auth" aria-labelledby="mini-title">
+    <div class="match-pill">🐾 Дай Лапу</div>
+    <h2 id="mini-title">Кто ты?</h2>
+    <div id="mini-roles" class="demo-roles-grid">
+      <button type="button" class="demo-role-btn" data-role="shelter">
+        <span class="demo-role-ico">🏠</span><strong>Приют</strong><small>Демо</small>
+      </button>
+      <button type="button" class="demo-role-btn" data-role="admin">
+        <span class="demo-role-ico">🛡️</span><strong>Админ</strong><small>Демо</small>
+      </button>
+      <button type="button" class="demo-role-btn" data-role="user">
+        <span class="demo-role-ico">👤</span><strong>Пользователь</strong><small>Мой Telegram</small>
+      </button>
+    </div>
+    <p id="mini-info" role="status">У каждого пользователя своя анкета, подборка и история откликов.</p>
+  </dialog>
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">🐾</div>
@@ -30,7 +46,35 @@
     </nav>
   </header>
 
+  <header class="mini-top" hidden>
+    <div><strong>Дай Лапу</strong><small id="mini-role-name"></small></div>
+    <button class="fs-icon-btn" data-mini-theme type="button" aria-label="Сменить тему"></button>
+  </header>
+  <nav class="mini-nav" aria-label="Разделы приложения" hidden>
+    <button class="nav-tab" data-tab="mini-home"><span aria-hidden="true">⌂</span>Главная</button>
+    <button class="nav-tab" data-tab="feed"><span aria-hidden="true">▣</span>Свайпы</button>
+    <button class="nav-tab" data-tab="catalog"><span aria-hidden="true">⌕</span>Каталог</button>
+    <button class="nav-tab" data-tab="profile"><span aria-hidden="true">♙</span>Анкета</button>
+    <button class="nav-tab" data-tab="owner" id="mini-owner" hidden><span aria-hidden="true">▤</span>Кабинет</button>
+  </nav>
+
   <main class="container">
+    <section id="tab-mini-home" class="tab-panel" aria-label="Главная">
+      <div class="mini-feature">
+        <img src="/static/photos/pet_02.jpg" alt="" />
+        <div class="mini-feature-content">
+          <h1>Найди своего<br />питомца</h1>
+          <p>Листай карточки животных из приютов и откликайся на тех, с кем хочешь познакомиться.</p>
+          <button type="button" class="btn-primary" data-mini-open="feed">Начать свайпы <span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+      <div class="mini-links">
+        <button type="button" data-mini-open="chats" class="btn-secondary">Чаты и отклики</button>
+        <button type="button" data-mini-open="charity" class="btn-secondary">Отчёт о помощи</button>
+        <button type="button" data-mini-open="shelter" class="btn-secondary" id="mini-list-pet" hidden>Добавить питомца</button>
+        <button type="button" id="mini-change-role" class="btn-secondary">Сменить режим</button>
+      </div>
+    </section>
     <!-- FULLSCREEN SWIPER WINDOW (MOBILE-FIRST) -->
     <section id="tab-feed" class="tab-panel fullscreen-swiper active" aria-label="Полноэкранный свайпер питомцев">
       <header class="fs-topbar">
@@ -41,6 +85,7 @@
         <div class="fs-title">🐾 Поиск друга</div>
 
         <div class="fs-topbar-right">
+          <button class="fs-icon-btn mini-feed-theme" data-mini-theme type="button" aria-label="Сменить тему" hidden></button>
           <button id="fs-toggle-inspector-btn" type="button" class="fs-icon-btn" title="ML-инспектор и настройки">
             ⚙️ ML
           </button>
@@ -906,6 +951,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=tg-native-1"></script>
 </body>
 </html>

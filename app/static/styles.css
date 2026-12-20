@@ -2176,3 +2176,150 @@ body.swiper-open {
     grid-template-columns: 1fr;
   }
 }
+
+#mini-auth {
+  width: min(420px, 94vw);
+  max-height: 92dvh;
+  margin: auto;
+  padding: clamp(18px, 5vw, 30px);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 16px 70px #11282230;
+}
+#mini-auth::backdrop { background: #10251fc2; backdrop-filter: blur(8px); }
+#mini-auth h2 { margin: 14px 0 6px; }
+#mini-info { color: var(--muted); line-height: 1.45; }
+#mini-roles { grid-template-columns: 1fr; margin-top: 18px; }
+#mini-roles .demo-role-btn {
+  flex-direction: row;
+  gap: 12px;
+  padding: 18px 14px;
+  color: var(--text);
+  font-size: 16px;
+}
+#mini-roles small { margin-left: auto; font-size: 12px; color: var(--muted); word-break: normal; }
+#mini-roles [data-role="user"] { background: #e3f6f1; border-color: var(--teal); }
+#mini-roles button:disabled { opacity: .6; cursor: wait; }
+.mini-app #open-auth-btn { display: none; }
+.mini-app #catalog-open-swiper-btn { width: 100%; min-height: 48px; font-size: 17px; }
+.mini-app .pet-card-container { touch-action: pan-y; }
+
+/* Telegram Mini App */
+body.mini-app {
+  --bg: #f4f6f2;
+  --surface: #fff;
+  --surface-soft: #e9eee8;
+  --border: #d7e0d9;
+  --text: #192620;
+  --muted: #4a6054;
+  --text-muted: var(--muted);
+  --mini-accent: #13745e;
+}
+body.mini-app[data-mini-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14191b;
+  --surface: #20282a;
+  --surface-soft: #2a3536;
+  --border: #374648;
+  --text: #edf5f1;
+  --muted: #afc2b9;
+  --teal: #68dcc0;
+  --teal-dark: #91ead5;
+  --mini-accent: #70dec0;
+}
+.mini-app .topbar,
+.mini-app.swiper-open .mini-top,
+.mini-app.swiper-open .mini-nav,
+.mini-app [hidden] { display: none; }
+.mini-app .container { max-width: 1040px; padding: 16px 16px 105px; }
+.mini-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px max(16px, calc((100vw - 1008px) / 2));
+  border-bottom: 1px solid var(--border);
+}
+.mini-top strong { font-size: 19px; }
+.mini-top small { display: block; color: var(--muted); }
+.mini-app [data-mini-theme] { min-width: 44px; min-height: 44px; font-size: 21px; }
+.mini-nav {
+  position: fixed;
+  z-index: 25;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: space-around;
+  width: min(94%, 520px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 6px;
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+}
+.mini-nav button { flex: 1; padding: 5px 3px; border: 0; background: transparent; color: var(--muted); font-size: 11px; border-radius: 15px; }
+.mini-nav button span { display: block; font-size: 22px; line-height: 1.15; }
+.mini-nav button[aria-current="page"] { color: var(--mini-accent); background: var(--surface-soft); }
+.mini-feature {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-height: clamp(350px, 60dvh, 545px);
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 28px;
+  background: #19372c;
+  color: #fff;
+}
+.mini-feature img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; z-index: -2; }
+.mini-feature::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg,#0e231e 0%,#142b20aa 36%,transparent 80%); }
+.mini-feature-content { width: min(100%, 430px); padding: clamp(22px, 5vw, 48px); }
+.mini-feature h1 { margin: 0; font-size: clamp(33px, 6vw, 66px); line-height: 1.02; letter-spacing: -.05em; }
+.mini-feature p { color: #eef7f1; font-size: 15px; margin: 12px 0 18px; }
+.mini-feature .btn-primary { background: #acf0d7; color: #113d30; min-height: 46px; }
+.mini-feature button span { margin-left: 12px; }
+.mini-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.mini-links button { min-height: 44px; }
+.mini-app .fs-stage { padding: 10px 24px; }
+.mini-app .fs-card-stack { max-width: 440px; max-height: 670px; }
+.mini-app .pet-card-container, .mini-app .pet-card-next { border-radius: 26px; }
+.mini-app .pet-card-next:not(.hidden) { transform: translateX(10px) rotate(4deg) scale(.96); opacity: .46; pointer-events: none; }
+.mini-app .fullscreen-swiper .pet-hero { flex-basis: 64%; min-height: 125px; }
+.mini-app .fullscreen-swiper .pet-body { padding: 12px 16px; }
+.mini-app .hero-badges { top: auto; bottom: 12px; }
+.mini-app .hero-badge.city { display: none; }
+.mini-shelter-panel {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 15px;
+  background: #11251eeb;
+  color: #fff;
+}
+.mini-shelter-panel div { min-width: 0; flex: 1; }
+.mini-shelter-panel strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.mini-shelter-panel small { display: block; color: #cbe0d6; }
+.mini-shelter-icon, .mini-shelter-panel button { flex: 0 0 38px; height: 38px; border-radius: 10px; background: #ffffff20; color: #fff; text-align: center; border: 0; font-size: 20px; line-height: 38px; }
+.mini-app .fs-swipe-actions .action-btn { background: var(--surface-soft); border: 1px solid var(--border); color: var(--text); box-shadow: none; border-radius: 20px; }
+.mini-app .fs-swipe-actions .action-btn.dislike .icon { color: #d35959; }
+.mini-app .fs-swipe-actions .action-btn.like { background: #158168; color: white; }
+.mini-app[data-mini-theme="dark"] :is(input, select, textarea) { color: var(--text); background: var(--surface-soft); border-color: var(--border); }
+.mini-app[data-mini-theme="dark"] :is(.demo-role-btn, .btn-secondary, .mode-btn) { background: var(--surface-soft); color: var(--text); }
+.mini-app[data-mini-theme="dark"] #mini-roles [data-role="user"] { background: #16483d; }
+.mini-app[data-mini-theme="dark"] .pet-health-alert { background: #483228; color: #ffd2be; border-color: #785345; }
+@media (max-height: 580px) {
+  .mini-app .fullscreen-swiper .pet-hero { flex-basis: 52%; }
+}
+.mini-top[hidden], .mini-nav[hidden] { display: none; }

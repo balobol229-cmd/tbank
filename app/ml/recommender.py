@@ -154,7 +154,10 @@ class FairPetRecommender:
 
     def get_or_create_session(self, user_id: str) -> UserSessionState:
         if user_id not in self.sessions:
-            self.sessions[user_id] = UserSessionState(profile=UserProfile(user_id=user_id))
+            profile = UserProfile(user_id=user_id)
+            if self.db is not None and user_id.startswith("usr_"):
+                self.db.save_profile(profile)
+            self.sessions[user_id] = UserSessionState(profile=profile)
         return self.sessions[user_id]
 
     def update_profile(self, user_id: str, profile: UserProfile) -> UserProfile:
