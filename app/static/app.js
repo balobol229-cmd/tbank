@@ -458,21 +458,29 @@ async function refreshMatches() {
   const container = document.getElementById("matches-list");
   const pills = [];
   (data.matched || []).forEach((m) => {
+    const nm = m?.pet?.name || m?.name;
+    if (!nm) return;
     pills.push(
-      `<button type="button" class="match-tag clickable" data-goto-chat="${m.id}">♥ ${m.pet.name} — мэтч! Открыть чат</button>`
+      `<button type="button" class="match-tag clickable" data-goto-chat="${m.id || ""}">♥ ${nm} — мэтч! Открыть чат</button>`
     );
   });
   (data.pending || []).forEach((p) => {
+    const nm = p?.pet?.name || p?.name;
+    if (!nm) return;
     pills.push(
-      `<button type="button" class="match-tag pending clickable" data-goto-owner="1">⏳ ${p.pet.name} — ждёт ответа хозяина</button>`
+      `<button type="button" class="match-tag pending clickable" data-goto-owner="1">⏳ ${nm} — ждёт ответа хозяина</button>`
     );
   });
   (data.rejected || []).forEach((r) => {
+    const nm = r?.pet?.name || r?.name;
+    if (!nm) return;
     const reason = r.owner_feedback ? `: ${r.owner_feedback}` : "";
-    pills.push(`<span class="match-tag rejected" title="${r.owner_feedback || ""}">✕ ${r.pet.name} — отказ${reason.slice(0, 32)}</span>`);
+    pills.push(`<span class="match-tag rejected" title="${r.owner_feedback || ""}">✕ ${nm} — отказ${reason.slice(0, 32)}</span>`);
   });
   (data.helped || []).forEach((h) => {
-    pills.push(`<span class="match-tag help">★ ${h.pet.name} (помощь)</span>`);
+    const nm = h?.pet?.name || h?.name;
+    if (!nm) return;
+    pills.push(`<span class="match-tag help">★ ${nm} (помощь)</span>`);
   });
   container.innerHTML = pills.length ? pills.join("") : "Пока пусто — свайпайте карточки!";
 
