@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Дай Лапу · Fair-AI Платформа пристройства животных</title>
-  <link rel="stylesheet" href="/static/styles.css?v=tg-native-1" />
+  <link rel="stylesheet" href="/static/styles.css?v=tg-native-4" />
   <link rel="stylesheet" href="/static/tinder-theme.css" />
 </head>
 <body class="swiper-open">
@@ -52,11 +52,24 @@
     <button class="fs-icon-btn" data-mini-theme type="button" aria-label="Сменить тему"></button>
   </header>
   <nav class="mini-nav" aria-label="Разделы приложения" hidden>
-    <button class="nav-tab" data-tab="mini-home"><span aria-hidden="true">⌂</span>Главная</button>
-    <button class="nav-tab" data-tab="feed"><span aria-hidden="true">▣</span>Свайпы</button>
-    <button class="nav-tab" data-tab="catalog"><span aria-hidden="true">⌕</span>Каталог</button>
-    <button class="nav-tab" data-tab="profile"><span aria-hidden="true">♙</span>Анкета</button>
-    <button class="nav-tab" data-tab="owner" id="mini-owner" hidden><span aria-hidden="true">▤</span>Кабинет</button>
+    <button type="button" class="nav-tab" data-tab="mini-home" aria-label="Главная">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.1 2.9 10.6V21h6.7v-6.1h4.8V21h6.7V10.6z" fill="currentColor"/></svg>
+    </button>
+    <button type="button" class="nav-tab" data-tab="feed" aria-label="Свайпы">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8.4" y="3.4" width="11.8" height="16.4" rx="3.2" fill="currentColor" opacity=".45"/><rect x="3.8" y="5.8" width="12" height="15" rx="3.2" fill="currentColor"/></svg>
+    </button>
+    <button type="button" class="nav-tab" data-tab="shelter" aria-label="Отдать питомца">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4.6v14.8M4.6 12h14.8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class="nav-tab" data-tab="catalog" aria-label="Каталог">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.7" fill="none" stroke="currentColor" stroke-width="2.1"/><path d="m16 8-2.4 5.3L8.3 16l2.4-5.3z" fill="currentColor"/></svg>
+    </button>
+    <button type="button" class="nav-tab" data-tab="profile" aria-label="Анкета">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.8" fill="currentColor"/><path d="M4.6 20.4c.4-3.8 3.4-6.2 7.4-6.2s7 2.4 7.4 6.2z" fill="currentColor"/></svg>
+    </button>
+    <button type="button" class="nav-tab" data-tab="owner" id="mini-owner" hidden aria-label="Кабинет хозяина">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="7" cy="9" r="2" fill="currentColor"/><circle cx="11" cy="6.4" r="2" fill="currentColor"/><circle cx="15.5" cy="7.2" r="2" fill="currentColor"/><circle cx="18.4" cy="11" r="1.8" fill="currentColor"/><path d="M12.3 11.2c-2.6 0-5.6 3.2-5.6 5.8 0 1.6 1.3 2.5 2.8 2.3 1-.2 1.8-.6 2.8-.6s1.8.4 2.8.6c1.5.2 2.8-.7 2.8-2.3 0-2.6-3-5.8-5.6-5.8z" fill="currentColor"/></svg>
+    </button>
   </nav>
 
   <main class="container">
@@ -952,6 +965,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/app.js?v=tg-native-1"></script>
+  <script src="/static/app.js?v=tg-native-4"></script>
 </body>
 </html>

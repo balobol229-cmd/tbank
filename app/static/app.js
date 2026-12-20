@@ -35,6 +35,15 @@ function accountFetch(url, options = {}) {
   return fetch(url, { ...options, headers });
 }
 
+async function readApiResponse(response) {
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("Сайт временно недоступен. Попробуй ещё раз или открой приложение из меню бота.");
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Не удалось выполнить запрос.");
+  return data;
+}
+
 function switchTab(target) {
   document.querySelectorAll(".nav-tab").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === target);
@@ -202,7 +211,7 @@ async function loadRecommendations() {
   const url = `/api/recommendations?user_id=${encodeURIComponent(USER_ID)}&mode=${state.mode}&alpha=${state.alpha}&beta=${state.beta}&limit=12`;
   const res = await accountFetch(url);
   if (!res.ok) throw new Error("Не удалось загрузить ленту. Открой приложение заново.");
-  const data = await res.json();
+  const data = await readApiResponse(res);
   state.queue = data.items || [];
   if (fromBot && botProfile) {
     state.queue = state.queue.filter(({pet}) =>
@@ -241,9 +250,14 @@ function buildCardInnerHtml(item, isActive) {
 
   const stampsHtml = isActive
     ? `
-      <div class="swipe-stamp like" id="stamp-like">ОТКЛИК</div>
-      <div class="swipe-stamp dislike" id="stamp-dislike">ДАЛЬШЕ</div>
       <div class="swipe-stamp help" id="stamp-help">★ ПОМОЧЬ</div>
+    `
+    : "";
+
+  const tintHtml = isActive
+    ? `
+      <div class="swipe-tint like" id="stamp-like" aria-hidden="true"><span>+</span></div>
+      <div class="swipe-tint dislike" id="stamp-dislike" aria-hidden="true"><span>−</span></div>
     `
     : "";
 
@@ -281,6 +295,7 @@ function buildCardInnerHtml(item, isActive) {
         <span>👀 Показов: ${item.impressions} · ♥ ${item.likes} · ★ ${item.helps}</span>
       </div>
     </div>
+    ${tintHtml}
   `;
 }
 
@@ -436,7 +451,7 @@ function renderSessionStats() {
 
 async function refreshMatches() {
   const res = await accountFetch(`/api/matches/${encodeURIComponent(USER_ID)}`);
-  const data = await res.json();
+  const data = await readApiResponse(res);
   if (data.session_stats) {
     state.sessionStats = data.session_stats;
     renderSessionStats();
@@ -496,6 +511,8 @@ function attachSwipeGestures() {
     likeEl.style.opacity = helpRatio > 0.35 ? "0" : String(likeRatio);
     dislikeEl.style.opacity = helpRatio > 0.35 ? "0" : String(dislikeRatio);
     helpEl.style.opacity = String(helpRatio);
+    likeEl.style.setProperty("--swipe-progress", likeRatio.toFixed(3));
+    dislikeEl.style.setProperty("--swipe-progress", dislikeRatio.toFixed(3));
   }
 
   card.addEventListener("pointerdown", (e) => {
@@ -561,7 +578,10 @@ async function performSwipe(action, fromDrag = false) {
   const nextCard = document.getElementById("pet-card-next");
   const stampId = action === "like" ? "stamp-like" : (action === "dislike" ? "stamp-dislike" : "stamp-help");
   const stampEl = document.getElementById(stampId);
-  if (stampEl) stampEl.style.opacity = "1";
+  if (stampEl) {
+    stampEl.style.opacity = "1";
+    stampEl.style.setProperty("--swipe-progress", "1");
+  }
 
   cardEl.style.transition = fromDrag
     ? "transform 0.24s ease-out, opacity 0.24s ease-out"
@@ -688,7 +708,7 @@ document.getElementById("reset-demo-btn").addEventListener("click", async () => 
 // ---------------- Profile Tab ----------------
 async function loadProfile() {
   const res = await accountFetch(`/api/profile/${encodeURIComponent(USER_ID)}`);
-  const p = await res.json();
+  const p = await readApiResponse(res);
   if (fromBot) botProfile = p;
   document.getElementById("prof-city").value = p.city;
   document.getElementById("prof-species").value = p.preferred_species;
@@ -1101,7 +1121,7 @@ async function loadOwnerApplications() {
   const container = document.getElementById("owner-apps-list");
   if (!container) return;
   const res = await accountFetch(`/api/applications?user_id=${encodeURIComponent(USER_ID)}&status=${encodeURIComponent(state.ownerFilter)}`);
-  const data = await res.json();
+  const data = await readApiResponse(res);
   const items = data.items || [];
 
   const navPending = document.getElementById("nav-pending-badge");
@@ -2255,8 +2275,7 @@ async function enterMiniApp() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ init_data: initData, role: button.dataset.role }),
       });
-      const account = await response.json();
-      if (!response.ok) throw new Error(account.detail || "Не удалось войти.");
+      const account = await readApiResponse(response);
       await signIn(account);
       const role = account.user.role;
       document.querySelector(".mini-top").hidden = false;
@@ -2269,7 +2288,9 @@ async function enterMiniApp() {
       dialog.close();
       buttons.forEach(el => { el.disabled = false; });
     } catch (error) {
-      info.textContent = error.message;
+      info.textContent = error.name === "TypeError" || error.name === "SyntaxError"
+        ? "Связь с сайтом прервалась. Попробуй ещё раз или открой приложение из меню бота."
+        : error.message;
       buttons.forEach(el => { el.disabled = false; });
     }
   };
