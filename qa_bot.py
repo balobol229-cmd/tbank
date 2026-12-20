@@ -286,7 +286,7 @@ def main_menu_keyboard(include_preferences: bool = False, account: str | None = 
     rows: list[list[dict]] = []
     if account and WEBAPP_URL.startswith("https://"):
         separator = "&" if "?" in WEBAPP_URL else "?"
-        url = WEBAPP_URL + separator + urlencode({"adome": "tg_" + account})
+        url = WEBAPP_URL + separator + urlencode({"adome": "tg_" + account, "mini": "1"})
         rows.append([{"text": "🐾 Начать поиск", "web_app": {"url": url}}])
     rows.append([
         {"text": "🐾 Смотреть питомцев", "callback_data": "browse:0"},

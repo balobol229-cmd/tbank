@@ -127,7 +127,7 @@ def registration(client: httpx.Client, chat_id: int, text: str) -> bool:
             info += "\nПодборка временно недоступна. Повтори /start позже."
         else:
             separator = "&" if "?" in WEBAPP_URL else "?"
-            url = WEBAPP_URL + separator + urlencode({"adome": uid})
+            url = WEBAPP_URL + separator + urlencode({"adome": uid, "mini": "1"})
             rows.insert(0, [{"text": "🐾 Начать поиск", "web_app": {"url": url}}])
     rows.append([{"text": "Изменить предпочтения", "callback_data": "preferences"}])
     tg_call(client, "sendMessage", {"chat_id": chat_id, "text": info, "reply_markup": menu})

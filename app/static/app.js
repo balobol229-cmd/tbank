@@ -2324,7 +2324,8 @@ async function enterMiniApp() {
 }
 
 (async function init() {
-  if (mini) {
+  const hasTelegramInitData = !!new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
+  if (mini || (fromBot && hasTelegramInitData)) {
     try {
       await enterMiniApp();
     } catch (err) {
