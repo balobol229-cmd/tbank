@@ -34,6 +34,8 @@ jobs:
           -o build/publish
 
       - name: Package release
+        env:
+          MINI_BOT_TOKEN: ${{ secrets.MINI_BOT_TOKEN }}
         run: |
           set -euo pipefail
           STAGE=build/stage
@@ -44,6 +46,10 @@ jobs:
           cp -a data/seed_pets.json "$STAGE/data/seed_pets.json"
           cp -a deploy/phone/start.sh "$STAGE/start.sh"
           cp -a deploy/phone/deploy_release.sh "$STAGE/deploy_release.sh"
+          if [ -n "${MINI_BOT_TOKEN:-}" ]; then
+            printf 'MINI_BOT_TOKEN=%s\n' "$MINI_BOT_TOKEN" > "$STAGE/.env"
+            chmod 600 "$STAGE/.env"
+          fi
           chmod +x "$STAGE/start.sh" "$STAGE/bin/DayLapu.Api"
           tar -C "$STAGE" -czf build/daylapu_release.tar.gz .
           ls -lh build/daylapu_release.tar.gz

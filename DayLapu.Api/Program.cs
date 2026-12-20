@@ -214,6 +214,8 @@ app.MapPost("/api/auth/telegram", (TelegramLaunch launch) =>
 {
     var secret = builder.Configuration["MINI_BOT_TOKEN"];
     if (string.IsNullOrWhiteSpace(secret))
+        secret = builder.Configuration["TELEGRAM_BOT_TOKEN"];
+    if (string.IsNullOrWhiteSpace(secret))
         return Results.Json(new { detail = "Вход через Telegram пока не настроен." }, statusCode: 503);
     if (launch.VerifiedId(secret) is not long tg)
         return Results.Json(new { detail = "Открой приложение заново из Telegram." }, statusCode: 401);

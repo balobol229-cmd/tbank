@@ -56,13 +56,16 @@ chmod +x "$STAGE/start.sh" "$STAGE/bin/DayLapu.Api"
 # Stop the old process before copying the SQLite database so the copy is consistent.
 stop_app
 
-# Preserve runtime data (donations, pets, chats) across deploys.
+# Preserve runtime data (donations, pets, chats) and local .env across deploys.
 mkdir -p "$STAGE/data"
 for f in daylapu.db daylapu.db-shm daylapu.db-wal; do
     if [ -f "$APP/data/$f" ]; then
         cp -a "$APP/data/$f" "$STAGE/data/$f"
     fi
 done
+if [ -f "$APP/.env" ] && [ ! -f "$STAGE/.env" ]; then
+    cp -a "$APP/.env" "$STAGE/.env"
+fi
 
 rm -rf "$BACKUP"
 mv "$APP" "$BACKUP"
