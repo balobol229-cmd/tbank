@@ -1,0 +1,15 @@
+{
+	# Only serve the dedicated HTTPS port; do not bind :80/:443 (used by other services on this VPS).
+	auto_https off
+	admin off
+}
+
+https://45.91.248.78:9443 {
+	tls /root/daylapu-tls/lego-data/certificates/45.91.248.78.crt /root/daylapu-tls/lego-data/certificates/45.91.248.78.key
+
+	reverse_proxy 193.151.41.200:8000
+
+	header {
+		Strict-Transport-Security "max-age=3600"
+	}
+}
