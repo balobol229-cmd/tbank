@@ -1,3 +1,5 @@
+name: daylapu
+
 services:
   daylapu-api:
     build:
