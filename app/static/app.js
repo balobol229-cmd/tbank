@@ -256,8 +256,20 @@ function buildCardInnerHtml(item, isActive) {
 
   const tintHtml = isActive
     ? `
-      <div class="swipe-tint like" id="stamp-like" aria-hidden="true"><span>+</span></div>
-      <div class="swipe-tint dislike" id="stamp-dislike" aria-hidden="true"><span>−</span></div>
+      <div class="swipe-tint like" id="stamp-like" aria-hidden="true">
+        <div class="swipe-tint-badge">
+          <span class="swipe-tint-icon">♥</span>
+          <span class="swipe-tint-label">Дальше</span>
+          <span class="swipe-tint-sub">Откликнуться</span>
+        </div>
+      </div>
+      <div class="swipe-tint dislike" id="stamp-dislike" aria-hidden="true">
+        <div class="swipe-tint-badge">
+          <span class="swipe-tint-icon">✕</span>
+          <span class="swipe-tint-label">Отказ</span>
+          <span class="swipe-tint-sub">Пропустить</span>
+        </div>
+      </div>
     `
     : "";
 
@@ -331,6 +343,7 @@ function renderCurrentCard() {
     return;
   }
 
+  actionsEl.querySelectorAll(".action-btn").forEach((el) => el.classList.remove("is-armed"));
   actionsEl.style.opacity = "1";
   actionsEl.style.pointerEvents = "auto";
   container.innerHTML = buildCardInnerHtml(item, true);
@@ -491,6 +504,8 @@ async function refreshMatches() {
 function attachSwipeGestures() {
   const card = document.getElementById("pet-card-container");
   const nextCard = document.getElementById("pet-card-next");
+  const dislikeBtn = document.getElementById("btn-dislike");
+  const likeBtn = document.getElementById("btn-like");
   let dragging = false;
   let pointerId = null;
   let startX = 0;
@@ -513,6 +528,15 @@ function attachSwipeGestures() {
     helpEl.style.opacity = String(helpRatio);
     likeEl.style.setProperty("--swipe-progress", likeRatio.toFixed(3));
     dislikeEl.style.setProperty("--swipe-progress", dislikeRatio.toFixed(3));
+
+    const likeReady = likeRatio >= 1;
+    const dislikeReady = dislikeRatio >= 1;
+    likeEl.classList.toggle("ready", likeReady);
+    dislikeEl.classList.toggle("ready", dislikeReady);
+    card.classList.toggle("swipe-armed-like", likeReady);
+    card.classList.toggle("swipe-armed-dislike", dislikeReady);
+    likeBtn?.classList.toggle("is-armed", likeReady);
+    dislikeBtn?.classList.toggle("is-armed", dislikeReady);
   }
 
   card.addEventListener("pointerdown", (e) => {
@@ -581,7 +605,10 @@ async function performSwipe(action, fromDrag = false) {
   if (stampEl) {
     stampEl.style.opacity = "1";
     stampEl.style.setProperty("--swipe-progress", "1");
+    stampEl.classList.add("ready");
   }
+  cardEl.classList.toggle("swipe-armed-like", action === "like");
+  cardEl.classList.toggle("swipe-armed-dislike", action === "dislike");
 
   cardEl.style.transition = fromDrag
     ? "transform 0.24s ease-out, opacity 0.24s ease-out"

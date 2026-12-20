@@ -271,9 +271,13 @@ input[type="range"] {
 }
 
 .action-btn.dislike {
-  background: var(--surface-soft);
-  color: var(--text);
-  border: 1px solid var(--border);
+  background: #fff1f2;
+  color: #b91c1c;
+  border: 1px solid #fecdd3;
+}
+
+.action-btn.dislike .icon {
+  color: #dc2626;
 }
 
 .action-btn.help {
@@ -283,9 +287,9 @@ input[type="range"] {
 }
 
 .action-btn.like {
-  background: var(--teal);
-  color: var(--on-dark);
-  border: 1px solid var(--teal);
+  background: #16a34a;
+  color: #ffffff;
+  border: 1px solid #16a34a;
 }
 
 .fs-mode-switch .mode-btn.active,
