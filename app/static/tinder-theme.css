@@ -59,6 +59,15 @@ h1, h2, .brand-title, .fs-title, .pet-name-row h2, .catalog-title-row h3 {
   letter-spacing: -0.02em;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #cd130a;
+  outline-offset: 2px;
+}
+
 /* Header & Navigation */
 .topbar {
   background: #ffffff;
@@ -87,6 +96,7 @@ h1, h2, .brand-title, .fs-title, .pet-name-row h2, .catalog-title-row h3 {
 .nav-tab {
   border-radius: 999px;
   padding: 8px 15px;
+  min-height: 40px;
   background: #f4f2f2;
   border: 1px solid transparent;
   color: #1b1817;
@@ -119,6 +129,7 @@ h1, h2, .brand-title, .fs-title, .pet-name-row h2, .catalog-title-row h3 {
   color: #ffffff;
   border-radius: 999px;
   padding: 10px 20px;
+  min-height: 42px;
   font-weight: 700;
 }
 
@@ -132,6 +143,7 @@ h1, h2, .brand-title, .fs-title, .pet-name-row h2, .catalog-title-row h3 {
   border: none;
   border-radius: 999px;
   padding: 10px 18px;
+  min-height: 40px;
   font-weight: 700;
 }
 
@@ -161,6 +173,7 @@ h1, h2, .brand-title, .fs-title, .pet-name-row h2, .catalog-title-row h3 {
   border: none;
   border-radius: 999px;
   padding: 8px 14px;
+  min-height: 40px;
   color: #1b1817;
   font-weight: 700;
 }
@@ -216,11 +229,28 @@ h1, h2, .brand-title, .fs-title, .pet-name-row h2, .catalog-title-row h3 {
   color: #ffffff;
 }
 
-/* Badges & Progress Bars */
+/* Override leftover mint-green (#e3f4f1) & coral accents */
+.match-tag,
+.kpi-delta.good,
+.match-pill,
+.app-status-pill.matched,
+.fit-chip,
+.reason-pill {
+  background: #fde8e7 !important;
+  color: #a60e07 !important;
+}
+
+.portrait-emoji {
+  background: #fde8e7 !important;
+  color: #cd130a !important;
+}
+
+.badge-underdog,
+.pet-badge-underdog,
 .catalog-risk-badge.vuln,
 .slot-badge {
-  background: #5a000f;
-  color: #fbd4d4;
+  background: #5a000f !important;
+  color: #fbd4d4 !important;
 }
 
 .bar-fill.teal {
@@ -241,4 +271,29 @@ h1, h2, .brand-title, .fs-title, .pet-name-row h2, .catalog-title-row h3 {
 .modal-card {
   border-radius: 20px;
   box-shadow: var(--shadow);
+}
+
+.catalog-media {
+  background: #f4f2f2;
+  border-radius: 16px 16px 0 0;
+}
+
+/* Mini-App Role Dialog */
+#mini-auth {
+  border: none;
+  border-radius: 24px;
+  padding: 28px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+  max-width: 420px;
+}
+
+.demo-role-btn {
+  border-radius: 16px;
+  border: 1px solid #e4dfdf;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.demo-role-btn:hover {
+  border-color: #cd130a;
+  transform: translateY(-2px);
 }
