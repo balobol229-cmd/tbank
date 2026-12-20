@@ -707,13 +707,27 @@ document.getElementById("alpha-slider").addEventListener("input", (e) => {
 });
 document.getElementById("alpha-slider").addEventListener("change", () => loadRecommendations());
 
-document.getElementById("reset-demo-btn").addEventListener("click", async () => {
-  await accountFetch(`/api/session/reset?user_id=${encodeURIComponent(currentUserId())}`, { method: "POST" });
+async function resetUserStats() {
+  const res = await accountFetch(`/api/session/reset?user_id=${encodeURIComponent(currentUserId())}`, { method: "POST" });
+  if (!res.ok) {
+    showToast("Не удалось сбросить статистику");
+    return;
+  }
   state.activeChatId = null;
   state.lastMatchedAppId = null;
-  await loadRecommendations();
-  await loadOwnerApplications();
-  await loadChats();
+  state.tasteInsights = [];
+  await Promise.all([
+    loadRecommendations(),
+    loadOwnerApplications(),
+    loadChats(),
+    loadCatalog(),
+  ]);
+  showToast("↺ Статистика и свайпы сброшены — можно начинать заново!");
+}
+
+document.getElementById("reset-demo-btn")?.addEventListener("click", resetUserStats);
+document.querySelectorAll(".js-reset-stats").forEach((btn) => {
+  btn.addEventListener("click", resetUserStats);
 });
 
 // ---------------- Profile Tab ----------------
