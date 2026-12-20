@@ -2400,7 +2400,7 @@ async function enterMiniApp() {
   const initData = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData");
   dialog.oncancel = event => event.preventDefault();
   document.body.classList.add("mini-app");
-  const themeKey = "daylapu_mini_theme";
+  const themeKey = "daylapu_mini_theme_v2";
   const defaultTheme = "dark";
   applyMiniTheme(localStorage.getItem(themeKey) || defaultTheme);
   dialog.showModal();
@@ -2432,7 +2432,7 @@ async function enterMiniApp() {
   sdk.onload = () => {
     window.Telegram?.WebApp?.ready();
     window.Telegram?.WebApp?.expand();
-    applyMiniTheme(localStorage.getItem(themeKey) || window.Telegram?.WebApp?.colorScheme || defaultTheme);
+    applyMiniTheme(localStorage.getItem(themeKey) || defaultTheme);
   };
   document.head.append(sdk);
   roles.onclick = async event => {
