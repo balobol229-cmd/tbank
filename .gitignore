@@ -26,3 +26,7 @@ data/*.db-wal
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Node / Slidev presentation build
+node_modules/
+presentation/deck/dist/

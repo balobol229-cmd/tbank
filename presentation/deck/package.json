@@ -1,0 +1,15 @@
+{
+  "name": "daylapu-pitch-deck",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "slidev --port 3040",
+    "build": "slidev build",
+    "export": "slidev build && node scripts/export-final-pdf.mjs"
+  },
+  "dependencies": {
+    "@slidev/cli": "^53.2.1",
+    "@slidev/theme-default": "latest",
+    "slidev-addon-gsap": "latest"
+  }
+}

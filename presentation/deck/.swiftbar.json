@@ -1,0 +1,7 @@
+{
+  "name": "DayLapu Pitch (Slidev)",
+  "cmd": ["npx", "slidev", "--port", "3040"],
+  "port": 3040,
+  "url": "http://localhost:3040",
+  "dir": "."
+}

@@ -1,0 +1,482 @@
+/* ==========================================================================
+   Дай Лапу — T-Bank Style System (Slidev + GSAP + Print/PDFKit Safe)
+   Tokens sourced from Инфа/2026-12-17-hackathon-dai-lapu (1).html
+   ========================================================================== */
+
+@font-face {
+  font-family: 'T-Sans';
+  src: url('/fonts/t-sans-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'T-Sans';
+  src: url('/fonts/t-sans-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'T-Sans';
+  src: url('/fonts/t-sans-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'T-Sans Condensed';
+  src: url('/fonts/t-sans-condensed-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'T-Sans Condensed';
+  src: url('/fonts/t-sans-condensed-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'T-Sans Condensed';
+  src: url('/fonts/t-sans-condensed-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --t-yellow: #FFDD2D;
+  --t-yellow-light: #FFE560;
+  --t-yellow-soft: #FFEE96;
+  --t-black: #333333;
+  --t-black-ink: #111111;
+  --t-black-light: #585958;
+  --t-white: #FFFFFF;
+  --t-gray-light: #F3F3F5;
+  --t-gray: #E0E1E3;
+  --t-dark: #5D5D5D;
+  --t-radius: 16px;
+  --t-positive-bg: #DAECBD;
+  --t-negative-bg: #FFBFA3;
+  --gradient-yellow: linear-gradient(135deg, #FFDD2D 0%, #FFE560 100%);
+  --gradient-dark: linear-gradient(135deg, #2B2B2D 0%, #444448 100%);
+  --font-t-sans: 'T-Sans', -apple-system, 'Segoe UI', Roboto, Inter, Arial, sans-serif;
+  --font-t-cond: 'T-Sans Condensed', 'T-Sans', sans-serif;
+}
+
+html, body, .slidev-layout {
+  font-family: var(--font-t-sans) !important;
+  color: var(--t-black);
+  -webkit-font-smoothing: antialiased;
+}
+
+html, body, #app, #slide-content, .slidev-page, .slidev-layout {
+  height: 100%;
+  margin: 0 !important;
+}
+
+.slidev-layout,
+.slidev-layout.default {
+  padding: 0 !important;
+  width: 100%;
+  height: 100% !important;
+  position: relative;
+  overflow: hidden;
+  background: var(--t-white);
+}
+
+.t-slide a {
+  border-bottom-style: none !important;
+}
+
+.t-slide a.t-tg-chip,
+.t-slide a.t-pill {
+  border-style: solid !important;
+}
+
+.t-slide--dark code {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #FFDD2D !important;
+  padding: 1px 6px !important;
+  border-radius: 6px !important;
+  font-weight: 600;
+}
+
+/* --- Slide surfaces (Yellow / White / Dark T-Bank rhythm) --- */
+.t-slide {
+  width: 100%;
+  height: 100%;
+  padding: 32px 44px 28px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.t-slide--yellow {
+  background: var(--gradient-yellow);
+  color: var(--t-black-ink);
+}
+
+.t-slide--white {
+  background: var(--t-white);
+  color: var(--t-black);
+}
+
+.t-slide--dark {
+  background: var(--gradient-dark);
+  color: var(--t-white);
+}
+
+/* Subtle T-Bank geometric dot texture */
+.t-slide--white::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(51, 51, 51, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.t-slide--dark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 221, 45, 0.09) 1px, transparent 1px);
+  background-size: 26px 26px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.t-slide--yellow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(17, 17, 17, 0.07) 1.1px, transparent 1.1px);
+  background-size: 24px 24px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.t-slide > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* --- Header bar --- */
+.t-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 14px;
+  flex-shrink: 0;
+}
+
+.t-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.t-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--t-yellow);
+  color: var(--t-black-ink);
+}
+
+.t-slide--yellow .t-eyebrow {
+  background: var(--t-black-ink);
+  color: var(--t-yellow);
+}
+
+.t-counter {
+  font-family: var(--font-t-cond);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--t-black-light);
+}
+
+.t-slide--dark .t-counter {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.t-slide--yellow .t-counter {
+  color: rgba(17, 17, 17, 0.72);
+}
+
+.t-title {
+  font-family: var(--font-t-sans);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--t-black-ink);
+  margin: 0;
+}
+
+.t-slide--dark .t-title {
+  color: var(--t-white);
+}
+
+.t-sub {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.32;
+  color: var(--t-black-light);
+  margin: 0;
+}
+
+.t-slide--dark .t-sub {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* --- Cards (unified 16px radius across all cards & media frames) --- */
+.t-card {
+  background: var(--t-white);
+  border: 1.5px solid var(--t-gray);
+  border-radius: var(--t-radius);
+  padding: 16px 18px;
+  box-sizing: border-box;
+}
+
+.t-card--gray {
+  background: var(--t-gray-light);
+  border: 1.5px solid #E5E6E9;
+  border-radius: var(--t-radius);
+  padding: 16px 18px;
+  box-sizing: border-box;
+}
+
+.t-card--yellow {
+  background: var(--t-yellow);
+  border: 1.5px solid #E5C41D;
+  border-radius: var(--t-radius);
+  padding: 16px 18px;
+  color: var(--t-black-ink);
+  box-sizing: border-box;
+}
+
+.t-card--dark {
+  background: var(--t-black);
+  border: 1.5px solid #222224;
+  border-radius: var(--t-radius);
+  padding: 16px 18px;
+  color: var(--t-white);
+  box-sizing: border-box;
+}
+
+.t-card--dark-glass {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--t-radius);
+  padding: 14px 16px;
+  box-sizing: border-box;
+}
+
+.t-card--pros {
+  background: #F4F9EB;
+  border: 1.5px solid #C6DF9E;
+  border-radius: var(--t-radius);
+  padding: 16px 18px;
+  box-sizing: border-box;
+}
+
+.t-card--cons {
+  background: #FFF3EC;
+  border: 1.5px solid #F3BC9F;
+  border-radius: var(--t-radius);
+  padding: 16px 18px;
+  box-sizing: border-box;
+}
+
+/* --- KPI numbers (T-Sans Condensed) --- */
+.t-kpi-num {
+  font-family: var(--font-t-cond);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Screenshots & charts (unified 16px radius & border matching cards) --- */
+.t-shot-frame {
+  border-radius: var(--t-radius) !important;
+  overflow: hidden;
+  border: 1.5px solid var(--t-gray);
+  background: var(--t-white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.t-slide--dark .t-shot-frame {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: #1F1F22;
+}
+
+.t-shot-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* --- Pills & Team Telegram chips --- */
+.t-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  background: var(--t-gray-light);
+  border: 1px solid var(--t-gray);
+  color: var(--t-black-ink);
+}
+
+.t-pill--yellow {
+  background: var(--t-yellow);
+  border-color: #E5C41D;
+  color: var(--t-black-ink);
+  font-weight: 700;
+}
+
+.t-pill--black {
+  background: var(--t-black-ink);
+  border-color: var(--t-black-ink);
+  color: var(--t-white);
+  font-weight: 500;
+}
+
+.t-slide--dark .t-pill--subtle {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+
+.t-tg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none !important;
+  border: 1.5px solid rgba(17, 17, 17, 0.18);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--t-black-ink) !important;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.t-tg-chip:hover {
+  transform: translateY(-1px);
+  background: var(--t-white);
+}
+
+.t-slide--dark .t-tg-chip {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 221, 45, 0.6);
+  color: var(--t-white) !important;
+}
+
+.t-slide--dark .t-tg-chip:hover {
+  background: var(--t-yellow);
+  color: var(--t-black-ink) !important;
+}
+
+/* --- GSAP two.front arrow elevation above cards --- */
+.slidev-page svg[style*="z-index: 10"],
+.slidev-layout svg[style*="z-index: 10"] {
+  z-index: 120 !important;
+}
+
+/* --- T-Bank numbered node --- */
+.t-step-num {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--t-yellow);
+  color: var(--t-black-ink);
+  font-family: var(--font-t-cond);
+  font-weight: 700;
+  font-size: 19px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.t-step-num--dark {
+  background: var(--t-black-ink);
+  color: var(--t-yellow);
+}
+
+/* --- Entrance micro-animations (NEVER put on GSAP arrow anchor wrappers!) --- */
+@keyframes tFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.t-anim-in {
+  animation: tFadeUp 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.t-d1 { animation-delay: 0.06s; }
+.t-d2 { animation-delay: 0.14s; }
+.t-d3 { animation-delay: 0.22s; }
+
+/* --- Print / PDF Safety (Chromium Skia + Apple PDFKit) --- */
+@media print {
+  @page {
+    size: 980px 551.25px;
+    margin: 0;
+  }
+
+  *, *::before, *::after {
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    filter: none !important;
+  }
+
+  .t-anim-in {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .slidev-vclick-target,
+  .slidev-vclick-hidden {
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  .t-print-hide {
+    display: none !important;
+  }
+}
