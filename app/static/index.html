@@ -278,27 +278,32 @@
     <section id="tab-charity" class="tab-panel">
       <div class="metrics-header">
         <div>
-          <h2>Итоги и прозрачный отчёт благотворительности</h2>
-          <p class="muted">Честная статистика в реальном времени из БД: сколько средств собрано, на что конкретно потрачено и сколько питомцев нашли дом.</p>
+          <h2 id="charity-title">Итоги и прозрачный отчёт благотворительности</h2>
+          <p id="charity-subtitle" class="muted">Честная статистика в реальном времени из БД: сколько средств собрано, на что конкретно потрачено и сколько питомцев нашли дом.</p>
         </div>
         <button id="charity-donate-btn" class="btn-primary">💝 Сделать пожертвование</button>
       </div>
 
       <div class="kpi-grid" id="charity-kpi-grid"></div>
 
-      <div class="charts-grid" style="margin-top:16px;">
-        <div class="chart-card">
-          <h3>Динамика сборов и расходов по дням (BYN)</h3>
+      <div id="charity-my-impact" class="panel-box hidden" style="margin-top:16px;">
+        <h3>Мой вклад</h3>
+        <div id="charity-my-impact-body" class="ledger-list"></div>
+      </div>
+
+      <div class="charts-grid" id="charity-charts-grid" style="margin-top:16px;">
+        <div class="chart-card" id="charity-timeline-card">
+          <h3 id="charity-timeline-title">Динамика сборов и расходов по дням (BYN)</h3>
           <div id="charity-timeline-chart"></div>
         </div>
-        <div class="chart-card">
+        <div class="chart-card" id="charity-donut-card">
           <h3>Структура расходов по категориям</h3>
           <div id="charity-donut-chart"></div>
         </div>
       </div>
 
       <div class="panel-box" style="margin-top:16px;">
-        <h3>Куда идут средства (собрано vs потрачено по статьям)</h3>
+        <h3 id="charity-categories-title">Куда идут средства (собрано vs потрачено по статьям)</h3>
         <div id="charity-categories" class="charity-categories"></div>
       </div>
 
@@ -308,7 +313,7 @@
           <div id="charity-donations-list" class="ledger-list"></div>
         </div>
 
-        <div class="panel-box">
+        <div class="panel-box" id="charity-expenses-panel">
           <h3>Честный отчёт расходов (На что потрачено)</h3>
           <div id="charity-expenses-list" class="ledger-list"></div>
 

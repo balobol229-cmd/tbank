@@ -115,6 +115,7 @@ public sealed class DatabaseService
                 pet_id TEXT,
                 pet_name TEXT NOT NULL,
                 donor_name TEXT NOT NULL,
+                user_id TEXT,
                 amount REAL NOT NULL,
                 currency TEXT NOT NULL DEFAULT 'BYN',
                 category TEXT NOT NULL,
@@ -131,16 +132,24 @@ public sealed class DatabaseService
                 amount REAL NOT NULL,
                 currency TEXT NOT NULL DEFAULT 'BYN',
                 receipt_note TEXT NOT NULL DEFAULT '',
+                created_by TEXT,
                 spent_at TEXT NOT NULL
             );
             """;
         cmd.ExecuteNonQuery();
 
-        // Safe migration for existing DBs without gallery_urls
+        // Safe migrations for existing DBs
+        TryAddColumn(conn, "pets", "gallery_urls", "TEXT NOT NULL DEFAULT '[]'");
+        TryAddColumn(conn, "donations", "user_id", "TEXT");
+        TryAddColumn(conn, "expenses", "created_by", "TEXT");
+    }
+
+    private static void TryAddColumn(SqliteConnection conn, string table, string column, string definition)
+    {
         try
         {
             using var mig = conn.CreateCommand();
-            mig.CommandText = "ALTER TABLE pets ADD COLUMN gallery_urls TEXT NOT NULL DEFAULT '[]'";
+            mig.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition}";
             mig.ExecuteNonQuery();
         }
         catch
@@ -680,7 +689,7 @@ public sealed class DatabaseService
         return list;
     }
 
-    public DonationItem AddDonation(string? petId, string petName, string donorName, double amount, string category, string comment)
+    public DonationItem AddDonation(string? petId, string petName, string donorName, double amount, string category, string comment, string? userId = null)
     {
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
         var rounded = Math.Round(amount, 2);
@@ -690,13 +699,14 @@ public sealed class DatabaseService
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO donations (id, pet_id, pet_name, donor_name, amount, currency, category, comment, created_at)
-            VALUES ($id, $pid, $pname, $donor, $amount, 'BYN', $cat, $comment, $at)
+            INSERT INTO donations (id, pet_id, pet_name, donor_name, user_id, amount, currency, category, comment, created_at)
+            VALUES ($id, $pid, $pname, $donor, $uid, $amount, 'BYN', $cat, $comment, $at)
             """;
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$pid", (object?)petId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$pname", petName);
         cmd.Parameters.AddWithValue("$donor", donorName);
+        cmd.Parameters.AddWithValue("$uid", (object?)userId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$amount", rounded);
         cmd.Parameters.AddWithValue("$cat", category);
         cmd.Parameters.AddWithValue("$comment", comment);
@@ -709,6 +719,7 @@ public sealed class DatabaseService
             PetId = petId,
             PetName = petName,
             DonorName = donorName,
+            UserId = userId,
             Amount = rounded,
             Currency = "BYN",
             Category = category,
@@ -717,7 +728,7 @@ public sealed class DatabaseService
         };
     }
 
-    public ExpenseItem AddExpense(string? petId, string petName, string category, string title, double amount, string receiptNote)
+    public ExpenseItem AddExpense(string? petId, string petName, string category, string title, double amount, string receiptNote, string? createdBy = null)
     {
         var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
         var rounded = Math.Round(amount, 2);
@@ -727,8 +738,8 @@ public sealed class DatabaseService
 
         using var cmd = conn.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO expenses (id, pet_id, pet_name, category, title, amount, currency, receipt_note, spent_at)
-            VALUES ($id, $pid, $pname, $cat, $title, $amount, 'BYN', $receipt, $at)
+            INSERT INTO expenses (id, pet_id, pet_name, category, title, amount, currency, receipt_note, created_by, spent_at)
+            VALUES ($id, $pid, $pname, $cat, $title, $amount, 'BYN', $receipt, $cby, $at)
             """;
         cmd.Parameters.AddWithValue("$id", id);
         cmd.Parameters.AddWithValue("$pid", (object?)petId ?? DBNull.Value);
@@ -737,6 +748,7 @@ public sealed class DatabaseService
         cmd.Parameters.AddWithValue("$title", title);
         cmd.Parameters.AddWithValue("$amount", rounded);
         cmd.Parameters.AddWithValue("$receipt", receiptNote);
+        cmd.Parameters.AddWithValue("$cby", (object?)createdBy ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$at", now);
         cmd.ExecuteNonQuery();
 
@@ -750,6 +762,7 @@ public sealed class DatabaseService
             Amount = rounded,
             Currency = "BYN",
             ReceiptNote = receiptNote,
+            CreatedBy = createdBy,
             SpentAt = now,
         };
     }
@@ -766,6 +779,33 @@ public sealed class DatabaseService
             map[reader.GetString(0)] = Math.Round(reader.GetDouble(1), 2);
         }
         return map;
+    }
+
+    public List<DonationItem> GetDonationsByUser(string userId)
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT * FROM donations WHERE user_id = $uid ORDER BY rowid DESC";
+        cmd.Parameters.AddWithValue("$uid", userId);
+        using var r = cmd.ExecuteReader();
+        var list = new List<DonationItem>();
+        while (r.Read())
+        {
+            list.Add(new DonationItem
+            {
+                Id = r.GetString(r.GetOrdinal("id")),
+                PetId = r.IsDBNull(r.GetOrdinal("pet_id")) ? null : r.GetString(r.GetOrdinal("pet_id")),
+                PetName = r.GetString(r.GetOrdinal("pet_name")),
+                DonorName = r.GetString(r.GetOrdinal("donor_name")),
+                UserId = r.IsDBNull(r.GetOrdinal("user_id")) ? null : r.GetString(r.GetOrdinal("user_id")),
+                Amount = Math.Round(r.GetDouble(r.GetOrdinal("amount")), 2),
+                Currency = r.GetString(r.GetOrdinal("currency")),
+                Category = r.GetString(r.GetOrdinal("category")),
+                Comment = r.GetString(r.GetOrdinal("comment")),
+                CreatedAt = r.GetString(r.GetOrdinal("created_at")),
+            });
+        }
+        return list;
     }
 
     public CharitySummary GetCharitySummary()
@@ -822,6 +862,7 @@ public sealed class DatabaseService
                     PetId = r.IsDBNull(r.GetOrdinal("pet_id")) ? null : r.GetString(r.GetOrdinal("pet_id")),
                     PetName = r.GetString(r.GetOrdinal("pet_name")),
                     DonorName = r.GetString(r.GetOrdinal("donor_name")),
+                    UserId = r.IsDBNull(r.GetOrdinal("user_id")) ? null : r.GetString(r.GetOrdinal("user_id")),
                     Amount = Math.Round(r.GetDouble(r.GetOrdinal("amount")), 2),
                     Currency = r.GetString(r.GetOrdinal("currency")),
                     Category = r.GetString(r.GetOrdinal("category")),
@@ -848,6 +889,7 @@ public sealed class DatabaseService
                     Amount = Math.Round(r.GetDouble(r.GetOrdinal("amount")), 2),
                     Currency = r.GetString(r.GetOrdinal("currency")),
                     ReceiptNote = r.GetString(r.GetOrdinal("receipt_note")),
+                    CreatedBy = r.IsDBNull(r.GetOrdinal("created_by")) ? null : r.GetString(r.GetOrdinal("created_by")),
                     SpentAt = r.GetString(r.GetOrdinal("spent_at")),
                 });
             }

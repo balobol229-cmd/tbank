@@ -345,6 +345,7 @@ public sealed class DonationItem
     public string? PetId { get; set; }
     public string PetName { get; set; } = "";
     public string DonorName { get; set; } = "";
+    public string? UserId { get; set; }
     public double Amount { get; set; }
     public string Currency { get; set; } = "BYN";
     public string Category { get; set; } = "Корм";
@@ -371,6 +372,7 @@ public sealed class ExpenseItem
     public double Amount { get; set; }
     public string Currency { get; set; } = "BYN";
     public string ReceiptNote { get; set; } = "";
+    public string? CreatedBy { get; set; }
     public string SpentAt { get; set; } = "";
 }
 
@@ -391,9 +393,17 @@ public sealed class PlatformTotals
     public int TotalHelps { get; set; }
 }
 
+public sealed class CharityViewer
+{
+    public string Id { get; set; } = "";
+    public string Role { get; set; } = "guest";
+}
+
 public sealed class CharitySummary
 {
     public string Currency { get; set; } = "BYN";
+    public string Scope { get; set; } = "owner";
+    public CharityViewer Viewer { get; set; } = new();
     public double TotalDonated { get; set; }
     public double TotalSpent { get; set; }
     public double Balance { get; set; }

@@ -128,25 +128,6 @@ if (Directory.Exists(chartsDir))
     });
 }
 
-CharitySummary BuildCharitySummary()
-{
-    var summary = db.GetCharitySummary();
-    var allApps = recommender.ListApplications();
-    var catalog = recommender.ListCatalogWithRisk();
-    summary.PlatformTotals = new PlatformTotals
-    {
-        PetsCount = catalog.Count,
-        VulnerableCount = catalog.Count(item => item["is_vulnerable"] is true),
-        MatchedCount = allApps.Count(a => a.Status == "matched"),
-        PendingCount = allApps.Count(a => a.Status == "pending"),
-        TotalHelps = catalog.Sum(item => Convert.ToInt32(item["helps"])),
-    };
-    return summary;
-}
-
-IResult ValidationError(string detail) =>
-    Results.Json(new { error = "validation_error", detail }, statusCode: 422);
-
 var allowedCategories = new HashSet<string> { "Корм", "Лечение", "Передержка", "Стерилизация" };
 var authTokens = new ConcurrentDictionary<string, string>();
 
@@ -169,6 +150,66 @@ void RequireOwner(HttpRequest request, string? id)
     if (id?.StartsWith("usr_", StringComparison.Ordinal) == true && SessionUser(request) != id)
         throw new UnauthorizedAccessException("Войди в свой аккаунт.");
 }
+
+// Single identity seam for reporting/dashboards: website token or Telegram Mini App
+// token issued by /api/auth/telegram.
+Viewer ResolveViewer(HttpRequest request)
+{
+    var userId = SessionUser(request);
+    if (userId is not null)
+    {
+        var user = db.GetUserById(userId);
+        if (user is not null)
+            return new Viewer(user.Id, user.Role);
+    }
+    return new Viewer("", "guest");
+}
+
+bool IsOwnerRole(string role) => role is "shelter" or "admin";
+
+CharitySummary BuildCharitySummary(Viewer viewer)
+{
+    var summary = db.GetCharitySummary();
+    var allApps = recommender.ListApplications();
+    var catalog = recommender.ListCatalogWithRisk();
+    summary.PlatformTotals = new PlatformTotals
+    {
+        PetsCount = catalog.Count,
+        VulnerableCount = catalog.Count(item => item["is_vulnerable"] is true),
+        MatchedCount = allApps.Count(a => a.Status == "matched"),
+        PendingCount = allApps.Count(a => a.Status == "pending"),
+        TotalHelps = catalog.Sum(item => Convert.ToInt32(item["helps"])),
+    };
+    summary.Viewer = new CharityViewer { Id = viewer.Id, Role = viewer.Role };
+
+    if (IsOwnerRole(viewer.Role))
+    {
+        summary.Scope = "owner";
+        return summary;
+    }
+
+    // Public / adopter safe aggregate: no expenses, receipts or internal balance.
+    summary.Scope = "public";
+    summary.TotalSpent = 0;
+    summary.ExpensesCount = 0;
+    summary.Balance = 0;
+    foreach (var category in summary.ByCategory)
+    {
+        category.Spent = 0;
+        category.Balance = category.Donated;
+    }
+    foreach (var point in summary.Timeline)
+        point.Spent = 0;
+    summary.RecentExpenses = new List<ExpenseItem>();
+    // Never expose other people's internal user ids to regular clients.
+    foreach (var donation in summary.RecentDonations)
+        donation.UserId = null;
+
+    return summary;
+}
+
+IResult ValidationError(string detail) =>
+    Results.Json(new { error = "validation_error", detail }, statusCode: 422);
 
 app.MapPost("/api/auth/telegram", (TelegramLaunch launch) =>
 {
@@ -427,13 +468,14 @@ app.MapGet("/api/catalog", (
     return Results.Ok(new { total = filtered.Count, items = filtered });
 });
 
-app.MapPost("/api/donations", (DonationCreate payload) =>
+app.MapPost("/api/donations", (HttpRequest request, DonationCreate payload) =>
 {
     if (payload.Amount <= 0 || payload.Amount > 100000)
         return ValidationError("Сумма пожертвования должна быть от 0.01 до 100 000 BYN.");
     if (!allowedCategories.Contains(payload.Category))
         return ValidationError("Некорректная категория пожертвования.");
 
+    var viewer = ResolveViewer(request);
     var petName = "Общий фонд приюта";
     string? petId = string.IsNullOrWhiteSpace(payload.PetId) ? null : payload.PetId.Trim();
     if (petId is not null)
@@ -447,18 +489,25 @@ app.MapPost("/api/donations", (DonationCreate payload) =>
 
     var donor = string.IsNullOrWhiteSpace(payload.DonorName) ? "Анонимный друг" : payload.DonorName.Trim();
     var comment = (payload.Comment ?? "").Trim();
-    var donation = db.AddDonation(petId, petName, donor, payload.Amount, payload.Category, comment);
+    var userId = viewer.Role == "guest" ? null : viewer.Id;
+    var donation = db.AddDonation(petId, petName, donor, payload.Amount, payload.Category, comment, userId);
 
     return Results.Ok(new
     {
         status = "ok",
         donation,
-        charity_summary = BuildCharitySummary(),
+        charity_summary = BuildCharitySummary(viewer),
     });
 });
 
-app.MapPost("/api/charity/expenses", (ExpenseCreate payload) =>
+app.MapPost("/api/charity/expenses", (HttpRequest request, ExpenseCreate payload) =>
 {
+    var viewer = ResolveViewer(request);
+    if (!IsOwnerRole(viewer.Role))
+        return Results.Json(
+            new { error = "http_error", detail = "Добавлять расходы может только приют или администратор." },
+            statusCode: 403);
+
     if (payload.Amount <= 0 || payload.Amount > 100000)
         return ValidationError("Сумма расхода должна быть больше 0.");
     if (string.IsNullOrWhiteSpace(payload.Title) || payload.Title.Trim().Length < 3)
@@ -477,17 +526,59 @@ app.MapPost("/api/charity/expenses", (ExpenseCreate payload) =>
     }
 
     var receipt = string.IsNullOrWhiteSpace(payload.ReceiptNote) ? "Подтверждено куратором" : payload.ReceiptNote.Trim();
-    var expense = db.AddExpense(petId, petName, payload.Category, payload.Title.Trim(), payload.Amount, receipt);
+    var expense = db.AddExpense(petId, petName, payload.Category, payload.Title.Trim(), payload.Amount, receipt, viewer.Id);
 
     return Results.Ok(new
     {
         status = "ok",
         expense,
-        charity_summary = BuildCharitySummary(),
+        charity_summary = BuildCharitySummary(viewer),
     });
 });
 
-app.MapGet("/api/charity/summary", () => Results.Ok(BuildCharitySummary()));
+app.MapGet("/api/charity/summary", (HttpRequest request) =>
+{
+    var viewer = ResolveViewer(request);
+    return Results.Ok(BuildCharitySummary(viewer));
+});
+
+app.MapGet("/api/charity/me", (HttpRequest request) =>
+{
+    var viewer = ResolveViewer(request);
+    if (viewer.Role == "guest")
+        return Results.Json(new { error = "http_error", detail = "Требуется вход в аккаунт." }, statusCode: 401);
+
+    var donations = db.GetDonationsByUser(viewer.Id);
+    var helpedPetIds = donations
+        .Where(d => !string.IsNullOrWhiteSpace(d.PetId))
+        .Select(d => d.PetId!)
+        .Distinct()
+        .ToList();
+    var helpedPets = helpedPetIds
+        .Select(id => recommender.GetPetById(id))
+        .Where(pet => pet is not null)
+        .Select(pet => new
+        {
+            id = pet!.Id,
+            name = pet.Name,
+            species = pet.Species,
+            image_url = pet.ImageUrl,
+        })
+        .ToList();
+    var applications = recommender.ListApplications(viewer.Id, null);
+
+    return Results.Ok(new
+    {
+        viewer = new { id = viewer.Id, role = viewer.Role },
+        total_donated = Math.Round(donations.Sum(d => d.Amount), 2),
+        donations_count = donations.Count,
+        donations,
+        helped_pets = helpedPets,
+        applications,
+        pending_count = applications.Count(a => a.Status == "pending"),
+        matched_count = applications.Count(a => a.Status == "matched"),
+    });
+});
 
 app.MapPost("/api/simulate", (SimulationRequest payload) =>
 {
@@ -547,3 +638,7 @@ app.MapGet("/api/taste-portrait/{userId}", (HttpRequest request, string userId) 
 });
 
 app.Run();
+
+// Resolved identity of the current request. Kept as a single seam so a Telegram
+// source can be added later without touching role gates or dashboard scoping.
+public sealed record Viewer(string Id, string Role);

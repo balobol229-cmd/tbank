@@ -256,8 +256,32 @@ def get_catalog(
     return {"total": len(filtered), "items": filtered}
 
 
+def _resolve_viewer(request: Request) -> dict:
+    # Prefer the same Bearer token store used by /api/auth/* (website + Telegram).
+    if request.headers.get("authorization"):
+        uid = session_user(request)
+        if uid:
+            with db._connect() as conn:
+                row = conn.execute("SELECT id, role FROM users WHERE id = ?", (uid,)).fetchone()
+            if row:
+                return {"id": row["id"], "role": row["role"]}
+        return {"id": "", "role": "guest"}
+
+    # Legacy/demo fallback for direct API tests without an Authorization header.
+    role = (request.headers.get("X-User-Role") or "guest").strip().lower()
+    uid = (request.headers.get("X-User-Id") or "").strip()
+    if role not in ("guest", "user", "shelter", "admin") or (role != "guest" and not uid):
+        role = "guest"
+    return {"id": uid, "role": role}
+
+
+def _is_owner_role(role: str) -> bool:
+    return role in ("shelter", "admin")
+
+
 @app.post("/api/donations")
-def create_donation(payload: DonationCreate) -> dict:
+def create_donation(payload: DonationCreate, request: Request) -> dict:
+    viewer = _resolve_viewer(request)
     pet_name = "Общий фонд приюта"
     if payload.pet_id:
         pet = recommender.pets_by_id.get(payload.pet_id)
@@ -273,16 +297,23 @@ def create_donation(payload: DonationCreate) -> dict:
         amount=payload.amount,
         category=payload.category,
         comment=payload.comment.strip(),
+        user_id=None if viewer["role"] == "guest" else viewer["id"],
     )
     return {
         "status": "ok",
         "donation": donation,
-        "charity_summary": _build_charity_summary(),
+        "charity_summary": _build_charity_summary(viewer),
     }
 
 
 @app.post("/api/charity/expenses")
-def create_expense(payload: ExpenseCreate) -> dict:
+def create_expense(payload: ExpenseCreate, request: Request) -> dict:
+    viewer = _resolve_viewer(request)
+    if not _is_owner_role(viewer["role"]):
+        raise HTTPException(
+            status_code=403,
+            detail="Добавлять расходы может только приют или администратор.",
+        )
     pet_name = "Общий фонд приюта"
     if payload.pet_id:
         pet = recommender.pets_by_id.get(payload.pet_id)
@@ -297,20 +328,50 @@ def create_expense(payload: ExpenseCreate) -> dict:
         title=payload.title.strip(),
         amount=payload.amount,
         receipt_note=payload.receipt_note.strip() or "Подтверждено куратором",
+        created_by=viewer["id"],
     )
     return {
         "status": "ok",
         "expense": expense,
-        "charity_summary": _build_charity_summary(),
+        "charity_summary": _build_charity_summary(viewer),
     }
 
 
 @app.get("/api/charity/summary")
-def get_charity_summary() -> dict:
-    return _build_charity_summary()
+def get_charity_summary(request: Request) -> dict:
+    return _build_charity_summary(_resolve_viewer(request))
 
 
-def _build_charity_summary() -> dict:
+@app.get("/api/charity/me")
+def get_charity_me(request: Request) -> dict:
+    viewer = _resolve_viewer(request)
+    if viewer["role"] == "guest":
+        raise HTTPException(status_code=401, detail="Требуется вход в аккаунт.")
+
+    donations = db.get_donations_by_user(viewer["id"])
+    helped_ids = {d["pet_id"] for d in donations if d.get("pet_id")}
+    helped_pets = []
+    for pid in helped_ids:
+        pet = recommender.pets_by_id.get(pid)
+        if pet is not None:
+            helped_pets.append(
+                {"id": pet.id, "name": pet.name, "species": pet.species, "image_url": pet.image_url}
+            )
+    apps = recommender.list_applications(user_id=viewer["id"])
+    return {
+        "viewer": viewer,
+        "total_donated": round(sum(float(d["amount"]) for d in donations), 2),
+        "donations_count": len(donations),
+        "donations": donations,
+        "helped_pets": helped_pets,
+        "applications": apps,
+        "pending_count": sum(1 for a in apps if a.status == "pending"),
+        "matched_count": sum(1 for a in apps if a.status == "matched"),
+    }
+
+
+def _build_charity_summary(viewer: dict | None = None) -> dict:
+    viewer = viewer or {"id": "", "role": "guest"}
     summary = db.get_charity_summary()
     all_apps = recommender.list_applications()
     catalog = recommender.list_catalog_with_risk()
@@ -321,6 +382,22 @@ def _build_charity_summary() -> dict:
         "pending_count": sum(1 for a in all_apps if a.status == "pending"),
         "total_helps": sum(item["helps"] for item in catalog),
     }
+    summary["viewer"] = viewer
+    if _is_owner_role(viewer["role"]):
+        summary["scope"] = "owner"
+        return summary
+
+    # Public / adopter safe aggregate: no expenses, receipts or internal balance.
+    summary["scope"] = "public"
+    summary["total_spent"] = 0
+    summary["expenses_count"] = 0
+    summary["balance"] = 0
+    for cat in summary["by_category"]:
+        cat["spent"] = 0
+        cat["balance"] = cat["donated"]
+    summary["recent_expenses"] = []
+    for donation in summary["recent_donations"]:
+        donation["user_id"] = None
     return summary
 
 
