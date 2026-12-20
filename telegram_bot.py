@@ -41,6 +41,17 @@ def tg_call(client: httpx.Client, method: str, payload: dict) -> dict:
     return r.json()
 
 
+def current_webapp_url() -> str:
+    env_file = ROOT / ".env"
+    if env_file.exists():
+        for raw in env_file.read_text(encoding="utf-8").splitlines():
+            if raw.startswith("WEBAPP_URL="):
+                val = raw.split("=", 1)[1].strip()
+                if val:
+                    return val
+    return WEBAPP_URL
+
+
 def main_menu_keyboard() -> dict:
     rows = [
         [
@@ -51,8 +62,9 @@ def main_menu_keyboard() -> dict:
             {"text": "📊 Честный отчёт сборов", "callback_data": "charity"},
         ],
     ]
-    if WEBAPP_URL.startswith("https://"):
-        mini_url = f"{WEBAPP_URL.rstrip('/')}/?mini=1"
+    url = current_webapp_url()
+    if url.startswith("https://"):
+        mini_url = f"{url.rstrip('/')}/?mini=1"
         rows.append([{"text": "🐾 Открыть Mini App «Дай Лапу»", "web_app": {"url": mini_url}}])
     return {"inline_keyboard": rows}
 
@@ -115,9 +127,10 @@ def registration(client: httpx.Client, chat_id: int, text: str) -> bool:
     menu = main_menu_keyboard()
     rows = menu["inline_keyboard"]
     info = f"🐾 Твой выбор — {label.lower()} · {city if city != 'Любой' else 'Все города'}"
+    cur_url = current_webapp_url()
     if species not in ("cat", "dog", "any"):
         info += "\nПока в каталоге только кошки и собаки. Можно изменить выбор."
-    elif WEBAPP_URL.startswith("https://"):
+    elif cur_url.startswith("https://"):
         uid = "tg_" + account
         try:
             endpoint = f"{API_BASE}/api/profile/{uid}"
@@ -127,8 +140,8 @@ def registration(client: httpx.Client, chat_id: int, text: str) -> bool:
         except (httpx.HTTPError, ValueError):
             info += "\nПодборка временно недоступна. Повтори /start позже."
         else:
-            separator = "&" if "?" in WEBAPP_URL else "?"
-            url = WEBAPP_URL + separator + urlencode({"adome": uid, "mini": "1"})
+            separator = "&" if "?" in cur_url else "?"
+            url = cur_url + separator + urlencode({"mini": "1", "adome": uid})
             rows.insert(0, [{"text": "🐾 Начать поиск", "web_app": {"url": url}}])
     rows.append([{"text": "Изменить предпочтения", "callback_data": "preferences"}])
     tg_call(client, "sendMessage", {"chat_id": chat_id, "text": info, "reply_markup": menu})
