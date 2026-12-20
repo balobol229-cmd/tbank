@@ -6,7 +6,7 @@
   <title>Дай Лапу · Fair-AI Платформа пристройства животных</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
+<body class="swiper-open">
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">🐾</div>
@@ -20,8 +20,8 @@
     </div>
 
     <nav class="nav-tabs" role="tablist">
-      <button class="nav-tab active" data-tab="catalog">Каталог</button>
-      <button class="nav-tab nav-tab-swiper" data-tab="feed">📱 Свайпы</button>
+      <button class="nav-tab" data-tab="catalog">Каталог</button>
+      <button class="nav-tab nav-tab-swiper active" data-tab="feed">📱 Свайпы</button>
       <button class="nav-tab" data-tab="shelter">Отдать питомца</button>
       <button class="nav-tab" data-tab="charity">Итоги и отчёт</button>
       <button class="nav-tab" data-tab="profile">Анкета</button>
@@ -32,7 +32,7 @@
 
   <main class="container">
     <!-- FULLSCREEN SWIPER WINDOW (MOBILE-FIRST) -->
-    <section id="tab-feed" class="tab-panel fullscreen-swiper" aria-label="Полноэкранный свайпер питомцев">
+    <section id="tab-feed" class="tab-panel fullscreen-swiper active" aria-label="Полноэкранный свайпер питомцев">
       <header class="fs-topbar">
         <button id="fs-close-swiper-btn" type="button" class="fs-icon-btn" title="Закрыть свайпер">
           ← Назад
@@ -180,7 +180,7 @@
     </section>
 
     <!-- TAB: КАТАЛОГ ПИТОМЦЕВ -->
-    <section id="tab-catalog" class="tab-panel active">
+    <section id="tab-catalog" class="tab-panel">
       <div class="metrics-header">
         <div>
           <h2>Каталог питомцев приютов</h2>

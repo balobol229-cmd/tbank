@@ -2145,7 +2145,7 @@ document.getElementById("fs-inspector-backdrop")?.addEventListener("click", clos
   } catch (_e) {}
   await loadModelHealth();
   await loadProfile();
-  await loadCatalog();
   await loadRecommendations();
+  await loadCatalog();
   await loadOwnerApplications();
 })();
