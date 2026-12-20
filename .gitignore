@@ -16,6 +16,11 @@ data/*.db
 data/*.db-shm
 data/*.db-wal
 
+# Secrets / local env (NEVER commit)
+.env
+.env.*
+!.env.example
+
 # IDE / OS
 .vs/
 .vscode/
