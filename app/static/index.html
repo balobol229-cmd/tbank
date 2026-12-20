@@ -304,6 +304,11 @@
 
       <div class="panel-box" style="margin-top:16px;">
         <h3 id="charity-categories-title">Куда идут средства (собрано vs потрачено по статьям)</h3>
+        <div id="charity-category-add" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input id="new-category-name" type="text" maxlength="40" placeholder="Новая статья, например: Медикаменты" style="flex:1; min-width:180px;" />
+          <input id="new-category-target" type="number" min="0.5" max="10000000" step="0.5" placeholder="Цель сбора, BYN" aria-label="Цель сбора (BYN)" style="max-width:170px;" />
+          <button type="button" id="add-category-btn" class="btn-secondary">+ Добавить статью</button>
+        </div>
         <div id="charity-categories" class="charity-categories"></div>
       </div>
 

@@ -376,12 +376,19 @@ public sealed class ExpenseItem
     public string SpentAt { get; set; } = "";
 }
 
+public sealed class CategoryCreate
+{
+    public string Name { get; set; } = "";
+    public double TargetAmount { get; set; }
+}
+
 public sealed class CategorySummary
 {
     public string Category { get; set; } = "";
     public double Donated { get; set; }
     public double Spent { get; set; }
     public double Balance { get; set; }
+    public double TargetAmount { get; set; }
 }
 
 public sealed class PlatformTotals
