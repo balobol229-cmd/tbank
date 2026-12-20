@@ -13,3 +13,13 @@ https://45.91.248.78:9443 {
 		Strict-Transport-Security "max-age=3600"
 	}
 }
+
+https://daylapu.45.91.248.78.sslip.io:9443 {
+	tls /root/daylapu-tls/lego-data/certificates/daylapu.crt /root/daylapu-tls/lego-data/certificates/daylapu.key
+
+	reverse_proxy 193.151.41.200:8000
+
+	header {
+		Strict-Transport-Security "max-age=3600"
+	}
+}

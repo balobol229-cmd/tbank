@@ -37,7 +37,8 @@ links_loop() {
         http_url="http://$(cat "$DIR/public-endpoint.txt" 2>/dev/null)"
         {
             echo "# updated: $(date '+%Y-%m-%d %H:%M:%S')"
-            echo "primary_https: https://45.91.248.78:9443"
+            echo "primary_https: https://daylapu.45.91.248.78.sslip.io:9443"
+            echo "ip_https: https://45.91.248.78:9443"
             [ "$http_url" != "http://" ] && echo "direct_http: $http_url"
         } > "$DIR/links.txt.tmp" && mv "$DIR/links.txt.tmp" "$DIR/links.txt"
         sleep 5

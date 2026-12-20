@@ -1,4 +1,5 @@
 # Renew the short-lived Let's Encrypt IP certificate when it is due and reload Caddy.
 SHELL=/bin/sh
 PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
-17 */6 * * * root cd /root/daylapu-tls && ./lego run --accept-tos --server letsencrypt --path /root/daylapu-tls/lego-data --http --http.address :80 --domains 45.91.248.78 --profile shortlived --key-type EC384 --email admin@daylapu.by --deploy-hook "systemctl reload daylapu-https.service" >> /root/daylapu-tls/renew.log 2>&1
+17 */6 * * * root cd /root/daylapu-tls && ./lego run --accept-tos --server letsencrypt --path /root/daylapu-tls/lego-data --http --http.address :80 --domains 45.91.248.78 --profile shortlived --key-type EC384 --email admin@daylapu.by --deploy-hook "systemctl restart daylapu-https.service" >> /root/daylapu-tls/renew.log 2>&1
+47 */6 * * * root cd /root/daylapu-tls && ./lego run --accept-tos --server letsencrypt --path /root/daylapu-tls/lego-data --http --http.address :80 --domains daylapu.45.91.248.78.sslip.io --profile shortlived --key-type EC384 --email admin@daylapu.by --cert.name daylapu --deploy-hook "systemctl restart daylapu-https.service" >> /root/daylapu-tls/renew.log 2>&1
