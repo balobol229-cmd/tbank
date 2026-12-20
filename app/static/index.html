@@ -6,8 +6,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Дай Лапу · Fair-AI Платформа пристройства животных</title>
   <link rel="stylesheet" href="/static/styles.css?v=dark-contrast-3" />
+  <style>
+    html.mini-boot, html.mini-boot body { background: #14191b !important; color: #f3f7f5 !important; }
+    html.mini-boot[data-mini-theme="light"], html.mini-boot[data-mini-theme="light"] body { background: #f4f6f2 !important; color: #1d2723 !important; }
+    html.mini-boot .topbar, html.mini-boot .container { visibility: hidden; }
+    html.mini-boot.mini-ready .container { visibility: visible; }
+  </style>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var h = new URLSearchParams(location.hash.slice(1));
+      if (q.get("mini") === "1" || h.has("tgWebAppData")) {
+        var t = localStorage.getItem("daylapu_mini_theme_v2") || "dark";
+        document.documentElement.classList.add("mini-boot");
+        document.documentElement.dataset.miniTheme = t;
+      }
+    })();
+  </script>
 </head>
 <body class="swiper-open">
+  <script>
+    if (document.documentElement.classList.contains("mini-boot")) {
+      document.body.classList.add("mini-app");
+      document.body.dataset.miniTheme = document.documentElement.dataset.miniTheme || "dark";
+    }
+  </script>
   <dialog id="mini-auth" aria-labelledby="mini-title">
     <div class="match-pill">🐾 Дай Лапу</div>
     <h2 id="mini-title">Кто ты?</h2>
@@ -964,6 +987,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/app.js?v=fast-8"></script>
+  <script src="/static/app.js?v=fast-9"></script>
 </body>
 </html>

@@ -2396,6 +2396,7 @@ document.getElementById("fs-inspector-backdrop")?.addEventListener("click", clos
 
 function applyMiniTheme(theme) {
   document.body.dataset.miniTheme = theme;
+  document.documentElement.dataset.miniTheme = theme;
   document.querySelectorAll("button[data-mini-theme]").forEach(button => {
     const next = theme === "dark" ? "Светлая тема" : "Тёмная тема";
     button.textContent = theme === "dark" ? "☀" : "☾";
@@ -2482,6 +2483,7 @@ async function enterMiniApp() {
       document.getElementById("mini-role-name").textContent =
         { user: "Пользователь", admin: "Демо · Админ", shelter: "Демо · Приют" }[role];
       switchTab(role === "user" ? "mini-home" : "owner");
+      document.documentElement.classList.add("mini-ready");
       dialog.close();
       buttons.forEach(el => { el.disabled = false; });
     } catch (error) {
