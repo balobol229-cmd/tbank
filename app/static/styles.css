@@ -320,11 +320,11 @@ body {
 
 .swipe-tint.like {
   --swipe-tint-rotate: -7deg;
-  background: linear-gradient(100deg, rgba(22, 163, 74, 0.72), rgba(5, 110, 60, 0.96) 78%);
+  background: linear-gradient(100deg, rgba(29, 138, 126, 0.72), rgba(16, 92, 83, 0.96) 78%);
 }
 
 .swipe-tint.like .swipe-tint-sub {
-  color: #15803d;
+  color: #14695f;
 }
 
 .swipe-tint.dislike {
@@ -347,7 +347,7 @@ body {
 }
 
 .pet-card-container.swipe-armed-like {
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.75), 0 22px 48px rgba(21, 128, 61, 0.28);
+  box-shadow: 0 0 0 3px rgba(29, 138, 126, 0.8), 0 22px 48px rgba(20, 105, 95, 0.3);
 }
 
 .pet-card-container.swipe-armed-dislike {
@@ -574,16 +574,16 @@ body {
 }
 
 .action-btn.like {
-  background: linear-gradient(135deg, #22c55e, #15803d);
+  background: linear-gradient(135deg, var(--teal), var(--teal-dark));
   color: #ffffff;
   border: 2px solid transparent;
 }
 
 .action-btn.like.is-armed {
-  background: linear-gradient(135deg, #4ade80, #16a34a);
-  border-color: #bbf7d0;
+  background: linear-gradient(135deg, #2aa491, var(--teal));
+  border-color: #bfe8df;
   transform: translateY(-2px) scale(1.05);
-  box-shadow: 0 12px 24px rgba(22, 163, 74, 0.42);
+  box-shadow: 0 12px 24px rgba(29, 138, 126, 0.45);
 }
 
 .kbd-hint {
@@ -2436,10 +2436,10 @@ body.mini-app[data-mini-theme="dark"] {
 .mini-app .fs-swipe-actions .action-btn { background: var(--surface-soft); border: 1px solid var(--border); color: var(--text); box-shadow: none; border-radius: 20px; }
 .mini-app .fs-swipe-actions .action-btn.dislike { background: #fff1f2; border-color: #fecdd3; color: #b91c1c; }
 .mini-app .fs-swipe-actions .action-btn.dislike .icon { color: #d35959; }
-.mini-app .fs-swipe-actions .action-btn.like { background: #16a34a; border-color: #16a34a; color: white; }
+.mini-app .fs-swipe-actions .action-btn.like { background: var(--teal); border-color: var(--teal); color: white; }
 .mini-app .fs-swipe-actions .action-btn.dislike.is-armed { background: #dc2626; border-color: #b91c1c; color: #ffffff; transform: translateY(-2px) scale(1.05); box-shadow: 0 12px 24px rgba(220, 38, 38, 0.38); }
 .mini-app .fs-swipe-actions .action-btn.dislike.is-armed .icon { color: #ffffff; }
-.mini-app .fs-swipe-actions .action-btn.like.is-armed { background: linear-gradient(135deg, #4ade80, #16a34a); border-color: #bbf7d0; transform: translateY(-2px) scale(1.05); box-shadow: 0 12px 24px rgba(22, 163, 74, 0.42); }
+.mini-app .fs-swipe-actions .action-btn.like.is-armed { background: linear-gradient(135deg, #2aa491, var(--teal)); border-color: #bfe8df; transform: translateY(-2px) scale(1.05); box-shadow: 0 12px 24px rgba(29, 138, 126, 0.45); }
 .mini-app[data-mini-theme="dark"] :is(input, select, textarea) { color: var(--text); background: var(--surface-soft); border-color: var(--border); }
 .mini-app[data-mini-theme="dark"] :is(.demo-role-btn, .btn-secondary, .mode-btn) { background: var(--surface-soft); color: var(--text); }
 .mini-app[data-mini-theme="dark"] #mini-roles [data-role="user"] { background: #16483d; }
