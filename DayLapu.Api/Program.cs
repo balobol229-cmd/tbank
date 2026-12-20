@@ -128,7 +128,6 @@ if (Directory.Exists(chartsDir))
     });
 }
 
-var allowedCategories = new HashSet<string> { "Корм", "Лечение", "Передержка", "Стерилизация" };
 var authTokens = new ConcurrentDictionary<string, string>();
 
 string IssueToken(string userId)
@@ -472,7 +471,7 @@ app.MapPost("/api/donations", (HttpRequest request, DonationCreate payload) =>
 {
     if (payload.Amount <= 0 || payload.Amount > 100000)
         return ValidationError("Сумма пожертвования должна быть от 0.01 до 100 000 BYN.");
-    if (!allowedCategories.Contains(payload.Category))
+    if (!db.CategoryExists(payload.Category))
         return ValidationError("Некорректная категория пожертвования.");
 
     var viewer = ResolveViewer(request);
@@ -512,7 +511,7 @@ app.MapPost("/api/charity/expenses", (HttpRequest request, ExpenseCreate payload
         return ValidationError("Сумма расхода должна быть больше 0.");
     if (string.IsNullOrWhiteSpace(payload.Title) || payload.Title.Trim().Length < 3)
         return ValidationError("Укажите описание расхода (минимум 3 символа).");
-    if (!allowedCategories.Contains(payload.Category))
+    if (!db.CategoryExists(payload.Category))
         return ValidationError("Некорректная категория расхода.");
 
     var petName = "Общий фонд приюта";
@@ -540,6 +539,50 @@ app.MapGet("/api/charity/summary", (HttpRequest request) =>
 {
     var viewer = ResolveViewer(request);
     return Results.Ok(BuildCharitySummary(viewer));
+});
+
+app.MapGet("/api/charity/categories", () =>
+{
+    var details = db.ListCategoryDetails();
+    return Results.Ok(new
+    {
+        items = details.Select(c => c.Name).ToList(),
+        targets = details.ToDictionary(c => c.Name, c => c.TargetAmount),
+    });
+});
+
+app.MapPost("/api/charity/categories", (HttpRequest request, CategoryCreate payload) =>
+{
+    var viewer = ResolveViewer(request);
+    if (!IsOwnerRole(viewer.Role))
+        return Results.Json(
+            new { error = "http_error", detail = "Добавлять статьи может только приют или администратор." },
+            statusCode: 403);
+
+    var name = (payload.Name ?? "").Trim();
+    if (name.Length < 2 || name.Length > 40)
+        return ValidationError("Название статьи должно быть от 2 до 40 символов.");
+    if (double.IsNaN(payload.TargetAmount) || double.IsInfinity(payload.TargetAmount) ||
+        payload.TargetAmount <= 0 || payload.TargetAmount > 10_000_000)
+        return ValidationError("Укажите цель сбора — сумму больше 0 BYN.");
+
+    try
+    {
+        var category = db.AddCategory(name, payload.TargetAmount, viewer.Id);
+        var details = db.ListCategoryDetails();
+        return Results.Ok(new
+        {
+            status = "ok",
+            category,
+            target_amount = Math.Round(payload.TargetAmount, 2),
+            items = details.Select(c => c.Name).ToList(),
+            targets = details.ToDictionary(c => c.Name, c => c.TargetAmount),
+        });
+    }
+    catch (InvalidOperationException ex)
+    {
+        return Results.Json(new { error = "http_error", detail = ex.Message }, statusCode: 409);
+    }
 });
 
 app.MapGet("/api/charity/me", (HttpRequest request) =>

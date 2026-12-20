@@ -32,6 +32,7 @@ const state = {
   chatSenderRole: "adopter",
   lastMatchedAppId: null,
   myImpact: null,
+  charityCategories: [],
 };
 
 function accountFetch(url, options = {}) {
@@ -1575,6 +1576,7 @@ if (catSearch) {
 function openDonateModal(petId = "", petName = "Общий фонд приюта") {
   const modal = document.getElementById("donate-modal");
   if (!modal) return;
+  if (!state.charityCategories.length) loadCharityCategories();
   document.getElementById("don-pet-id").value = petId || "";
   document.getElementById("donate-modal-title").textContent = petId
     ? `Помочь питомцу: ${petName}`
@@ -1668,9 +1670,39 @@ document.getElementById("donate-form")?.addEventListener("submit", async (e) => 
 });
 
 // ---------------- Charity Summary & Transparency ----------------
+function fillCategorySelect(selectId, currentValue) {
+  const select = document.getElementById(selectId);
+  if (!select) return;
+  const cats = state.charityCategories;
+  if (!cats || !cats.length) return;
+  const prev = currentValue || select.value;
+  select.innerHTML = "";
+  cats.forEach((cat) => {
+    const opt = document.createElement("option");
+    opt.value = cat;
+    opt.textContent = cat;
+    select.appendChild(opt);
+  });
+  if (prev && cats.includes(prev)) select.value = prev;
+}
+
+async function loadCharityCategories() {
+  try {
+    const res = await accountFetch("/api/charity/categories");
+    if (!res.ok) return;
+    const data = await res.json();
+    state.charityCategories = data.items || [];
+    fillCategorySelect("exp-category");
+    fillCategorySelect("don-category");
+  } catch (_err) {}
+}
+
 async function loadCharitySummary() {
   try {
-    const res = await accountFetch("/api/charity/summary");
+    const [res] = await Promise.all([
+      accountFetch("/api/charity/summary"),
+      loadCharityCategories(),
+    ]);
     const data = await res.json();
     if (state.authUser && state.authUser.role === "user") {
       try {
@@ -1707,6 +1739,7 @@ function renderCharitySummary(data) {
   const timelineTitleEl = document.getElementById("charity-timeline-title");
   const chartsGrid = document.getElementById("charity-charts-grid");
   const expensesPanel = document.getElementById("charity-expenses-panel");
+  const categoryAddPanel = document.getElementById("charity-category-add");
   const donutCard = document.getElementById("charity-donut-card");
   const myImpactPanel = document.getElementById("charity-my-impact");
 
@@ -1723,6 +1756,7 @@ function renderCharitySummary(data) {
     ? "Динамика сборов и расходов по дням (BYN)"
     : "Динамика сборов по дням (BYN)";
   expensesPanel?.classList.toggle("hidden", !isOwner);
+  categoryAddPanel?.classList.toggle("hidden", !isOwner);
   donutCard?.classList.toggle("hidden", !isOwner);
   // Timeline ("Динамика сборов по дням") and expense charts stay with the shelter/admin.
   chartsGrid?.classList.toggle("hidden", !isOwner);
@@ -1787,11 +1821,19 @@ function renderCharitySummary(data) {
       ...(data.by_category || []).map((c) => Math.max(c.donated, c.spent))
     );
     catsEl.innerHTML = (data.by_category || []).map((c) => {
-      const donPct = Math.round((c.donated / maxVal) * 100);
+      const target = Number(c.target_amount || 0);
+      const hasTarget = target > 0;
+      const goalPct = hasTarget ? Math.round((c.donated / target) * 100) : 0;
+      const donPct = hasTarget
+        ? Math.min(100, goalPct)
+        : Math.round((c.donated / maxVal) * 100);
       const expPct = Math.round((c.spent / maxVal) * 100);
-      const expLine = isOwner
-        ? `<span>Собрано: <b>${c.donated.toFixed(0)} BYN</b> · Потрачено: <b>${c.spent.toFixed(0)} BYN</b></span>`
+      const donatedLine = hasTarget
+        ? `<span>Собрано: <b>${c.donated.toFixed(0)} BYN</b> из <b>${target.toFixed(0)} BYN</b> (${goalPct}%)</span>`
         : `<span>Собрано: <b>${c.donated.toFixed(0)} BYN</b></span>`;
+      const expLine = isOwner
+        ? `${donatedLine}<span>Потрачено: <b>${c.spent.toFixed(0)} BYN</b></span>`
+        : donatedLine;
       const expBar = isOwner
         ? `<div class="bar-track" style="margin-top:4px;"><div class="bar-fill coral" style="width:${expPct}%"></div></div>`
         : "";
@@ -1799,7 +1841,7 @@ function renderCharitySummary(data) {
         <div class="charity-cat-row">
           <div class="score-label">
             <strong>${c.category}</strong>
-            ${expLine}
+            <div class="muted" style="display:flex; gap:12px; flex-wrap:wrap;">${expLine}</div>
           </div>
           <div class="bar-track"><div class="bar-fill teal" style="width:${donPct}%"></div></div>
           ${expBar}
@@ -2249,6 +2291,44 @@ document.getElementById("edit-pet-form")?.addEventListener("submit", async (e) =
   }
 });
 
+document.getElementById("add-category-btn")?.addEventListener("click", async () => {
+  const input = document.getElementById("new-category-name");
+  const targetInput = document.getElementById("new-category-target");
+  const name = (input?.value || "").trim();
+  const targetAmount = parseFloat(targetInput?.value);
+  if (name.length < 2) {
+    showToast("Введите название статьи (минимум 2 символа)");
+    return;
+  }
+  if (!Number.isFinite(targetAmount) || targetAmount <= 0) {
+    showToast("Укажите цель сбора — сумму больше 0 BYN");
+    return;
+  }
+  try {
+    const res = await accountFetch("/api/charity/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, target_amount: targetAmount }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.detail || "Ошибка при добавлении статьи");
+      return;
+    }
+    state.charityCategories = data.items || state.charityCategories;
+    fillCategorySelect("exp-category", data.category);
+    fillCategorySelect("don-category");
+    if (input) input.value = "";
+    if (targetInput) targetInput.value = "";
+    showToast(`Статья «${data.category}» добавлена! Цель: ${Number(data.target_amount).toFixed(0)} BYN`);
+    if (document.getElementById("tab-charity").classList.contains("active")) {
+      loadCharitySummary();
+    }
+  } catch (_err) {
+    showToast("Не удалось добавить статью");
+  }
+});
+
 document.getElementById("expense-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const category = document.getElementById("exp-category").value;
@@ -2406,6 +2486,7 @@ async function enterMiniApp() {
   }
   updateAuthUI();
   await Promise.all([
+    loadCharityCategories(),
     loadModelHealth(),
     loadProfile(),
     loadRecommendations(),

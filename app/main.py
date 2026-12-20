@@ -14,6 +14,7 @@ from app.ml.recommender import FairPetRecommender
 from app.ml.simulator import run_ab_simulation
 from app.schemas import (
     ApplicationItem,
+    CategoryCreate,
     ChatMessage,
     DonationCreate,
     ExpenseCreate,
@@ -282,6 +283,8 @@ def _is_owner_role(role: str) -> bool:
 @app.post("/api/donations")
 def create_donation(payload: DonationCreate, request: Request) -> dict:
     viewer = _resolve_viewer(request)
+    if not db.category_exists(payload.category):
+        raise HTTPException(status_code=422, detail="Некорректная категория пожертвования.")
     pet_name = "Общий фонд приюта"
     if payload.pet_id:
         pet = recommender.pets_by_id.get(payload.pet_id)
@@ -314,6 +317,8 @@ def create_expense(payload: ExpenseCreate, request: Request) -> dict:
             status_code=403,
             detail="Добавлять расходы может только приют или администратор.",
         )
+    if not db.category_exists(payload.category):
+        raise HTTPException(status_code=422, detail="Некорректная категория расхода.")
     pet_name = "Общий фонд приюта"
     if payload.pet_id:
         pet = recommender.pets_by_id.get(payload.pet_id)
@@ -340,6 +345,43 @@ def create_expense(payload: ExpenseCreate, request: Request) -> dict:
 @app.get("/api/charity/summary")
 def get_charity_summary(request: Request) -> dict:
     return _build_charity_summary(_resolve_viewer(request))
+
+
+@app.get("/api/charity/categories")
+def get_charity_categories() -> dict:
+    details = db.list_categories_detailed()
+    return {
+        "items": [c["name"] for c in details],
+        "targets": {c["name"]: c["target_amount"] for c in details},
+    }
+
+
+@app.post("/api/charity/categories")
+def create_charity_category(payload: CategoryCreate, request: Request) -> dict:
+    viewer = _resolve_viewer(request)
+    if not _is_owner_role(viewer["role"]):
+        raise HTTPException(
+            status_code=403,
+            detail="Добавлять статьи может только приют или администратор.",
+        )
+    name = (payload.name or "").strip()
+    if len(name) < 2 or len(name) > 40:
+        raise HTTPException(status_code=422, detail="Название статьи должно быть от 2 до 40 символов.")
+    target_amount = float(payload.target_amount or 0)
+    if target_amount != target_amount or target_amount <= 0 or target_amount > 10_000_000:
+        raise HTTPException(status_code=422, detail="Укажите цель сбора — сумму больше 0 BYN.")
+    try:
+        category = db.add_category(name, target_amount, created_by=viewer["id"])
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    details = db.list_categories_detailed()
+    return {
+        "status": "ok",
+        "category": category,
+        "target_amount": round(target_amount, 2),
+        "items": [c["name"] for c in details],
+        "targets": {c["name"]: c["target_amount"] for c in details},
+    }
 
 
 @app.get("/api/charity/me")

@@ -135,6 +135,13 @@ public sealed class DatabaseService
                 created_by TEXT,
                 spent_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS charity_categories (
+                name TEXT PRIMARY KEY,
+                target_amount REAL NOT NULL DEFAULT 0,
+                created_by TEXT,
+                created_at TEXT NOT NULL
+            );
             """;
         cmd.ExecuteNonQuery();
 
@@ -142,6 +149,7 @@ public sealed class DatabaseService
         TryAddColumn(conn, "pets", "gallery_urls", "TEXT NOT NULL DEFAULT '[]'");
         TryAddColumn(conn, "donations", "user_id", "TEXT");
         TryAddColumn(conn, "expenses", "created_by", "TEXT");
+        TryAddColumn(conn, "charity_categories", "target_amount", "REAL NOT NULL DEFAULT 0");
     }
 
     private static void TryAddColumn(SqliteConnection conn, string table, string column, string definition)
@@ -244,6 +252,24 @@ public sealed class DatabaseService
                 cmd.Parameters.AddWithValue("$cat", d.Cat);
                 cmd.Parameters.AddWithValue("$comment", d.Comment);
                 cmd.Parameters.AddWithValue("$at", d.At);
+                cmd.ExecuteNonQuery();
+            }
+            tx.Commit();
+        }
+
+        if (ExecuteScalarLong(conn, "SELECT COUNT(*) FROM charity_categories") == 0)
+        {
+            var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            using var tx = conn.BeginTransaction();
+            foreach (var name in new[] { "Корм", "Лечение", "Передержка", "Стерилизация" })
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = """
+                    INSERT OR IGNORE INTO charity_categories (name, target_amount, created_by, created_at)
+                    VALUES ($name, 0, NULL, $at)
+                    """;
+                cmd.Parameters.AddWithValue("$name", name);
+                cmd.Parameters.AddWithValue("$at", now);
                 cmd.ExecuteNonQuery();
             }
             tx.Commit();
@@ -781,6 +807,55 @@ public sealed class DatabaseService
         return map;
     }
 
+    public List<(string Name, double TargetAmount)> ListCategoryDetails()
+    {
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT name, COALESCE(target_amount, 0) FROM charity_categories ORDER BY rowid ASC";
+        using var reader = cmd.ExecuteReader();
+        var list = new List<(string, double)>();
+        while (reader.Read())
+            list.Add((reader.GetString(0), Math.Round(reader.GetDouble(1), 2)));
+        if (list.Count == 0)
+        {
+            foreach (var name in new[] { "Корм", "Лечение", "Передержка", "Стерилизация" })
+                list.Add((name, 0.0));
+        }
+        return list;
+    }
+
+    public List<string> ListCategories() =>
+        ListCategoryDetails().Select(c => c.Name).ToList();
+
+    public bool CategoryExists(string name)
+    {
+        var clean = (name ?? "").Trim();
+        if (clean.Length == 0) return false;
+        return ListCategories().Any(c => string.Equals(c, clean, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public string AddCategory(string name, double targetAmount, string? createdBy)
+    {
+        var clean = (name ?? "").Trim();
+        var existing = ListCategories()
+            .FirstOrDefault(c => string.Equals(c, clean, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+            throw new InvalidOperationException($"Статья «{existing}» уже существует.");
+
+        using var conn = OpenConnection();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO charity_categories (name, target_amount, created_by, created_at)
+            VALUES ($name, $target, $by, $at)
+            """;
+        cmd.Parameters.AddWithValue("$name", clean);
+        cmd.Parameters.AddWithValue("$target", Math.Round(targetAmount, 2));
+        cmd.Parameters.AddWithValue("$by", (object?)createdBy ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$at", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        cmd.ExecuteNonQuery();
+        return clean;
+    }
+
     public List<DonationItem> GetDonationsByUser(string userId)
     {
         using var conn = OpenConnection();
@@ -833,6 +908,18 @@ public sealed class DatabaseService
         }
 
         var allCats = new SortedSet<string>(["Корм", "Лечение", "Передержка", "Стерилизация"]);
+        var catTargets = new Dictionary<string, double>();
+        using (var catCmd = conn.CreateCommand())
+        {
+            catCmd.CommandText = "SELECT name, COALESCE(target_amount, 0) FROM charity_categories";
+            using var cr = catCmd.ExecuteReader();
+            while (cr.Read())
+            {
+                var catName = cr.GetString(0);
+                allCats.Add(catName);
+                catTargets[catName] = Math.Round(cr.GetDouble(1), 2);
+            }
+        }
         foreach (var k in donCats.Keys) allCats.Add(k);
         foreach (var k in expCats.Keys) allCats.Add(k);
 
@@ -846,6 +933,7 @@ public sealed class DatabaseService
                 Donated = d,
                 Spent = s,
                 Balance = Math.Round(d - s, 2),
+                TargetAmount = catTargets.GetValueOrDefault(cat, 0.0),
             };
         }).ToList();
 

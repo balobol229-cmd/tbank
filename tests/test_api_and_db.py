@@ -69,6 +69,23 @@ def test_db_persistence_for_pets_and_charity(tmp_path: Path) -> None:
     assert len(my_donations) == 1
     assert my_donations[0]["user_id"] == "usr_test"
 
+    # Dynamic expense categories ("статьи")
+    categories = db2.list_categories()
+    assert {"Корм", "Лечение", "Передержка", "Стерилизация"}.issubset(set(categories))
+    db2.add_category("Медикаменты", 500.0, created_by="usr_shelter")
+    assert db2.category_exists("медикаменты")
+    assert "Медикаменты" in db2.list_categories()
+    cat_details = {c["name"]: c["target_amount"] for c in db2.list_categories_detailed()}
+    assert cat_details["Медикаменты"] == 500.0
+    summary_with_target = db2.get_charity_summary()
+    med_cat = next(c for c in summary_with_target["by_category"] if c["category"] == "Медикаменты")
+    assert med_cat["target_amount"] == 500.0
+    try:
+        db2.add_category("МЕДИКАМЕНТЫ", 300.0)
+        raise AssertionError("duplicate category must raise")
+    except ValueError:
+        pass
+
 
 def test_api_mvp_scenarios_and_validation() -> None:
     async def _run() -> None:
@@ -102,6 +119,41 @@ def test_api_mvp_scenarios_and_validation() -> None:
             )
             assert owner_resp.json()["scope"] == "owner"
             assert owner_resp.json()["total_spent"] > 0
+
+            # Expense categories are exposed publicly, but only staff can add new ones
+            cats_resp = await client.get("/api/charity/categories")
+            assert cats_resp.status_code == 200
+            assert "Корм" in cats_resp.json()["items"]
+            forbidden_cat = await client.post(
+                "/api/charity/categories",
+                headers={"X-User-Id": "usr_user", "X-User-Role": "user"},
+                json={"name": "Транспорт", "target_amount": 100},
+            )
+            assert forbidden_cat.status_code == 403
+
+            # Staff must specify a positive fundraising goal for a new category
+            no_goal_cat = await client.post(
+                "/api/charity/categories",
+                headers={"X-User-Id": "usr_shelter", "X-User-Role": "shelter"},
+                json={"name": "Транспорт"},
+            )
+            assert no_goal_cat.status_code == 422
+            new_cat = await client.post(
+                "/api/charity/categories",
+                headers={"X-User-Id": "usr_shelter", "X-User-Role": "shelter"},
+                json={"name": "Транспорт", "target_amount": 250.0},
+            )
+            assert new_cat.status_code == 200
+            assert new_cat.json()["target_amount"] == 250.0
+            assert new_cat.json()["targets"]["Транспорт"] == 250.0
+            summary_with_cat = await client.get(
+                "/api/charity/summary",
+                headers={"X-User-Id": "usr_shelter", "X-User-Role": "shelter"},
+            )
+            transport = next(
+                c for c in summary_with_cat.json()["by_category"] if c["category"] == "Транспорт"
+            )
+            assert transport["target_amount"] == 250.0
 
             # An adopter cannot add shelter expenses
             forbidden_exp = await client.post(

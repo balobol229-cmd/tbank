@@ -120,12 +120,20 @@ class Database:
                     created_by TEXT,
                     spent_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS charity_categories (
+                    name TEXT PRIMARY KEY,
+                    target_amount REAL NOT NULL DEFAULT 0,
+                    created_by TEXT,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
             # Additive migrations for existing DB files
             for table, column, definition in (
                 ("donations", "user_id", "TEXT"),
                 ("expenses", "created_by", "TEXT"),
+                ("charity_categories", "target_amount", "REAL NOT NULL DEFAULT 0"),
             ):
                 try:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
@@ -155,6 +163,14 @@ class Database:
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     seed_donations,
+                )
+
+            cat_count = conn.execute("SELECT COUNT(*) FROM charity_categories").fetchone()[0]
+            if cat_count == 0:
+                now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                conn.executemany(
+                    "INSERT OR IGNORE INTO charity_categories (name, target_amount, created_by, created_at) VALUES (?, 0, NULL, ?)",
+                    [(name, now) for name in ("Корм", "Лечение", "Передержка", "Стерилизация")],
                 )
 
             exp_count = conn.execute("SELECT COUNT(*) FROM expenses").fetchone()[0]
@@ -404,6 +420,45 @@ class Database:
             ).fetchall()
         return {r["pet_id"]: round(float(r["total"]), 2) for r in rows}
 
+    def list_categories_detailed(self) -> list[dict]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT name, COALESCE(target_amount, 0) AS target_amount FROM charity_categories ORDER BY rowid ASC"
+            ).fetchall()
+        if rows:
+            return [
+                {"name": r["name"], "target_amount": round(float(r["target_amount"]), 2)}
+                for r in rows
+            ]
+        return [
+            {"name": name, "target_amount": 0.0}
+            for name in ("Корм", "Лечение", "Передержка", "Стерилизация")
+        ]
+
+    def list_categories(self) -> list[str]:
+        return [c["name"] for c in self.list_categories_detailed()]
+
+    def category_exists(self, name: str) -> bool:
+        clean = (name or "").strip()
+        if not clean:
+            return False
+        return any(c.casefold() == clean.casefold() for c in self.list_categories())
+
+    def add_category(
+        self, name: str, target_amount: float, created_by: Optional[str] = None
+    ) -> str:
+        clean = (name or "").strip()
+        for existing in self.list_categories():
+            if existing.casefold() == clean.casefold():
+                raise ValueError(f"Статья «{existing}» уже существует.")
+        with self._connect() as conn:
+            now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            conn.execute(
+                "INSERT INTO charity_categories (name, target_amount, created_by, created_at) VALUES (?, ?, ?, ?)",
+                (clean, round(float(target_amount), 2), created_by, now),
+            )
+        return clean
+
     def get_donations_by_user(self, user_id: str) -> list[dict]:
         with self._connect() as conn:
             rows = conn.execute(
@@ -441,7 +496,14 @@ class Database:
 
         don_map = {r["category"]: round(float(r["total"]), 2) for r in don_cats}
         exp_map = {r["category"]: round(float(r["total"]), 2) for r in exp_cats}
-        all_cats = sorted(set(don_map.keys()) | set(exp_map.keys()) | {"Корм", "Лечение", "Передержка", "Стерилизация"})
+        cat_details = self.list_categories_detailed()
+        target_map = {c["name"]: c["target_amount"] for c in cat_details}
+        all_cats = sorted(
+            set(don_map.keys())
+            | set(exp_map.keys())
+            | set(target_map.keys())
+            | {"Корм", "Лечение", "Передержка", "Стерилизация"}
+        )
 
         by_category = [
             {
@@ -449,6 +511,7 @@ class Database:
                 "donated": don_map.get(cat, 0.0),
                 "spent": exp_map.get(cat, 0.0),
                 "balance": round(don_map.get(cat, 0.0) - exp_map.get(cat, 0.0), 2),
+                "target_amount": target_map.get(cat, 0.0),
             }
             for cat in all_cats
         ]

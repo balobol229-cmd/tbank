@@ -264,20 +264,22 @@ class TastePortraitResponse(BaseModel):
     top_matches: list[PortraitPetMatch] = Field(default_factory=list)
 
 
-DonationCategoryType = Literal["Корм", "Лечение", "Передержка", "Стерилизация"]
+class CategoryCreate(BaseModel):
+    name: str = Field(default="", max_length=40)
+    target_amount: float = 0.0
 
 
 class DonationCreate(BaseModel):
     pet_id: Optional[str] = None
     donor_name: str = Field(default="Анонимный друг", min_length=1, max_length=80)
     amount: float = Field(gt=0.0, le=100000.0)
-    category: DonationCategoryType = "Корм"
+    category: str = Field(default="Корм", min_length=2, max_length=40)
     comment: str = Field(default="", max_length=300)
 
 
 class ExpenseCreate(BaseModel):
     pet_id: Optional[str] = None
-    category: DonationCategoryType = "Корм"
+    category: str = Field(default="Корм", min_length=2, max_length=40)
     title: str = Field(min_length=3, max_length=160)
     amount: float = Field(gt=0.0, le=100000.0)
     receipt_note: str = Field(default="", max_length=160)

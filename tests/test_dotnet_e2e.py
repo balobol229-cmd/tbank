@@ -429,6 +429,56 @@ def test_e2e_auth_three_demo_roles_gallery_and_admin_crud(dotnet_server: DotNetS
         assert me_charity["donations_count"] >= 1
         assert me_charity["total_donated"] >= 15.0
 
+        # 1c. Dynamic expense categories ("статьи"): defaults + staff-only creation
+        default_cats = c.get("/api/charity/categories").json()["items"]
+        assert {"Корм", "Лечение", "Передержка", "Стерилизация"}.issubset(set(default_cats))
+
+        user_cat = c.post(
+            "/api/charity/categories",
+            headers=role_headers["user"],
+            json={"name": "Транспорт"},
+        )
+        assert user_cat.status_code == 403
+
+        new_cat = c.post(
+            "/api/charity/categories",
+            headers=role_headers["admin"],
+            json={"name": "Медикаменты", "target_amount": 500.0},
+        )
+        assert new_cat.status_code == 200
+        assert new_cat.json()["category"] == "Медикаменты"
+        assert new_cat.json()["target_amount"] == 500.0
+        assert c.get("/api/charity/categories").json()["targets"]["Медикаменты"] == 500.0
+        assert "Медикаменты" in c.get("/api/charity/categories").json()["items"]
+
+        no_goal_cat = c.post(
+            "/api/charity/categories",
+            headers=role_headers["shelter"],
+            json={"name": "Транспорт"},
+        )
+        assert no_goal_cat.status_code == 422
+
+        dup_cat = c.post(
+            "/api/charity/categories",
+            headers=role_headers["shelter"],
+            json={"name": "медикаменты", "target_amount": 100.0},
+        )
+        assert dup_cat.status_code == 409
+
+        cat_expense = c.post(
+            "/api/charity/expenses",
+            headers=role_headers["admin"],
+            json={"category": "Медикаменты", "title": "Закупка препаратов", "amount": 21.0},
+        )
+        assert cat_expense.status_code == 200
+        admin_summary = c.get("/api/charity/summary", headers=role_headers["admin"]).json()
+        assert any(
+            cat["category"] == "Медикаменты"
+            and cat["spent"] == 21.0
+            and cat["target_amount"] == 500.0
+            for cat in admin_summary["by_category"]
+        )
+
         # 2. Register a new account + wrong password rejection
         reg = c.post(
             "/api/auth/register",
