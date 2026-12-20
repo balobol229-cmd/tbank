@@ -10,10 +10,11 @@ from __future__ import annotations
 import html
 import json
 import os
+import sqlite3
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import httpx
 
@@ -39,6 +40,9 @@ API_BASE = (
     or os.environ.get("DAYLAPU_API_URL")
     or "http://127.0.0.1:18080"
 ).rstrip("/")
+WEBAPP_URL = os.environ.get("WEBAPP_URL", "").strip()
+BOT_USERNAME = "fastapiaue_bot"
+PROFILE_DB = ROOT / "data" / "qa_bot.db"
 
 if not BOT_TOKEN:
     print("ERROR: QA_BOT_TOKEN не задан в .env (или переменных окружения)", file=sys.stderr)
@@ -55,6 +59,18 @@ AGE_RU = {"young": "до года", "adult": "1–5 лет", "senior": "5+ ле�
 SORT_RU = {"risk_desc": "риск ↓", "days_desc": "дней в приюте ↓", "age_asc": "возраст ↑", "raised_asc": "сборы ↑"}
 
 SESSIONS: dict[int, dict] = {}
+SUBSCRIBED_CHATS: set[int] = set()
+KNOWN_PET_IDS: set[str] = set()
+PET_IDS_READY = False
+
+
+def app_url(url: str) -> str:
+    parts = urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname or parts.username:
+        raise ValueError("WEBAPP_URL должен содержать публичный HTTPS-адрес сайта")
+    params = dict(parse_qsl(parts.query))
+    params["mini"] = "1"
+    return urlunsplit(parts._replace(query=urlencode(params), fragment=""))
 
 
 def sess(chat_id: int) -> dict:
@@ -236,8 +252,222 @@ def show_menu(chat_id: int, msg_id=None):
         [btn("🤖 A/B симуляция", "m:sim"), btn("📈 Kaggle-отчёт", "m:kaggle")],
         [btn("🔐 Авторизация", "m:auth"), btn("♻️ Сброс сессии", "m:reset")],
         [btn("❤️ Health-check", "m:health"), btn("⚙️ Настройки ленты", "rec:settings")],
+        [btn("← Основное меню", "menu")],
     ]
     return ui(chat_id, msg_id, text, kb(rows))
+
+
+# ---------------- Production-level bot flow (same as telegram_bot.py / mini_bot.py) ----------------
+
+SPECIES = {"Кошку": "cat", "Собаку": "dog", "Попугая": "parrot",
+           "Кролика": "rabbit", "Грызуна": "rodent", "Всех": "any"}
+CITIES = ["Минск", "Брест", "Гродно", "Гомель", "Витебск", "Могилёв"]
+
+
+def profile_db() -> sqlite3.Connection:
+    PROFILE_DB.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(PROFILE_DB)
+    db.execute("""CREATE TABLE IF NOT EXISTS profiles (
+        chat_id INTEGER PRIMARY KEY, account TEXT DEFAULT (lower(hex(randomblob(16)))),
+        species TEXT, city TEXT, draft TEXT)""")
+    db.commit()
+    return db
+
+
+def get_profile(chat_id: int):
+    with profile_db() as db:
+        db.execute("INSERT OR IGNORE INTO profiles(chat_id) VALUES (?)", (chat_id,))
+        row = db.execute("SELECT account, species, city, draft FROM profiles WHERE chat_id=?",
+                         (chat_id,)).fetchone()
+    return row
+
+
+def main_menu_keyboard(include_preferences: bool = False, account: str | None = None) -> dict:
+    rows: list[list[dict]] = []
+    if account and WEBAPP_URL.startswith("https://"):
+        separator = "&" if "?" in WEBAPP_URL else "?"
+        url = WEBAPP_URL + separator + urlencode({"adome": "tg_" + account})
+        rows.append([{"text": "🐾 Начать поиск", "web_app": {"url": url}}])
+    rows.append([
+        {"text": "🐾 Смотреть питомцев", "callback_data": "browse:0"},
+        {"text": "🆕 Новые животные", "callback_data": "newest"},
+    ])
+    rows.append([{"text": "📊 Честный отчёт сборов", "callback_data": "charity"}])
+    if WEBAPP_URL.startswith("https://"):
+        mini_url = f"{WEBAPP_URL.rstrip('/')}/?mini=1"
+        rows.append([{"text": "🐾 Открыть Mini App «Дай Лапу»", "web_app": {"url": mini_url}}])
+    rows.append([{"text": "🧪 QA-панель (все функции API)", "callback_data": "m:qa"}])
+    if include_preferences:
+        rows.append([{"text": "⚙️ Изменить предпочтения", "callback_data": "preferences"}])
+    return {"inline_keyboard": rows}
+
+
+def show_main_menu(chat_id: int, msg_id=None):
+    account, species, city, _ = get_profile(chat_id)
+    label = next((name for name, value in SPECIES.items() if value == species), None)
+    info = "🐾 <b>Добро пожаловать в «Дай Лапу»!</b>\n\n"
+    if label:
+        info += f"Твой выбор — {esc(label.lower())} · {esc('Все города' if city == 'Любой' else (city or 'любой город'))}\n\n"
+    info += ("Здесь можно выбрать питомца из приюта, отметить желание забрать его в семью, "
+             "сделать пожертвование и посмотреть честный отчёт сборов.\n\n"
+             "Я также автоматически пришлю уведомление, когда на сайте появится новый питомец!")
+    markup = main_menu_keyboard(include_preferences=bool(species), account=account)
+    return ui(chat_id, msg_id, info, markup)
+
+
+def registration(chat_id: int, text: str) -> bool:
+    """Prod-like onboarding (species + city + personal Mini App link), same as telegram_bot.py."""
+    def ask(prompt, choices):
+        rows = [[{"text": label} for label in choices[i:i + 2]] for i in range(0, len(choices), 2)]
+        tg("sendMessage", chat_id=chat_id, text=prompt,
+           reply_markup={"keyboard": rows, "resize_keyboard": True, "one_time_keyboard": True})
+        return True
+
+    command = text.split("@", 1)[0].split(" ", 1)[0]
+    if command.startswith("/") and command not in ("/start", "/settings"):
+        return False
+
+    with profile_db() as db:
+        db.execute("INSERT OR IGNORE INTO profiles(chat_id) VALUES (?)", (chat_id,))
+        account, species, city, draft = db.execute(
+            "SELECT account, species, city, draft FROM profiles WHERE chat_id=?", (chat_id,)
+        ).fetchone()
+        if command == "/settings" or (command == "/start" and not species):
+            db.execute("UPDATE profiles SET draft='' WHERE chat_id=?", (chat_id,))
+            db.commit()
+            return ask("🐾 Кого ты хочешь найти?", list(SPECIES))
+        if command == "/start":
+            db.execute("UPDATE profiles SET draft=NULL WHERE chat_id=?", (chat_id,))
+        elif draft is None:
+            return False
+        elif text in SPECIES:
+            db.execute("UPDATE profiles SET draft=? WHERE chat_id=?", (SPECIES[text], chat_id))
+            db.commit()
+            return ask("Из какого ты города?", [*CITIES, "Другой город", "Все города"])
+        elif not draft:
+            return ask("Выбери питомца кнопкой ниже.", list(SPECIES))
+        elif text == "Другой город":
+            return ask("Напиши название города.", ["Все города"])
+        elif not (2 <= len(text) <= 64 and any(c.isalpha() for c in text)
+                  and all(c.isalpha() or c in " -'’." for c in text)):
+            return ask("Введи название города или выбери из списка.", CITIES)
+        else:
+            city = "Любой" if text == "Все города" else " ".join(text.split()).title()
+            species = draft
+            db.execute("UPDATE profiles SET species=?, city=?, draft=NULL WHERE chat_id=?",
+                       (species, city, chat_id))
+            db.commit()
+
+    label = next(name for name, value in SPECIES.items() if value == species)
+    menu = main_menu_keyboard(include_preferences=True, account=account)
+    info = f"🐾 Твой выбор — {label.lower()} · {city if city != 'Любой' else 'Все города'}"
+    if species not in ("cat", "dog", "any"):
+        info += "\nПока в каталоге только кошки и собаки. Можно изменить выбор."
+    elif WEBAPP_URL.startswith("https://"):
+        uid = "tg_" + account
+        try:
+            endpoint = f"{API_BASE}/api/profile/{uid}"
+            profile = client.get(endpoint, timeout=10.0).raise_for_status().json()
+            profile.update(city=city, preferred_species=species)
+            client.put(endpoint, json=profile, timeout=10.0).raise_for_status()
+        except (httpx.HTTPError, ValueError):
+            info += "\nПодборка временно недоступна. Повтори /start позже."
+    tg("sendMessage", chat_id=chat_id, text=info, reply_markup=menu)
+    return True
+
+
+def send_pet_card(chat_id: int, idx: int) -> None:
+    try:
+        items = client.get(f"{API_BASE}/api/catalog", timeout=10.0).json().get("items", [])
+    except Exception:
+        tg("sendMessage", chat_id=chat_id, text="⚠️ Бэкенд «Дай Лапу» временно недоступен.")
+        return
+
+    if not items:
+        tg("sendMessage", chat_id=chat_id, text="В каталоге пока нет питомцев.")
+        return
+
+    idx = idx % len(items)
+    row = items[idx]
+    pet = row["pet"]
+    raised = row.get("donations_raised", 0) or 0
+    goal = row.get("donation_goal", 100) or 100
+    species = "Собака" if pet["species"] == "dog" else "Кошка"
+    health = {"healthy": "Здоров", "minor_needs": "Лёгкий уход", "special_needs": "Особенный"}.get(
+        pet["health_status"], pet["health_status"]
+    )
+
+    text = (
+        f"🐾 <b>{esc(pet['name'])}</b> ({species}, {fmt_age(pet['age_months'])})\n"
+        f"📍 {esc(pet['city'])} · 🏠 {esc(pet['shelter_name'])}\n"
+        f"🩺 {health} · Порода: {esc(pet['breed'])}\n\n"
+        f"{esc(pet['description'])}\n\n"
+        f"💝 Собрано на уход: <b>{raised:.0f} / {goal:.0f} BYN</b>\n"
+        f"<i>Карточка {idx + 1} из {len(items)}</i>"
+    )
+    markup = {
+        "inline_keyboard": [
+            [
+                {"text": "🏠 Забрать в семью", "callback_data": f"adopt:{pet['id']}"},
+                {"text": "💝 Помочь 25 BYN", "callback_data": f"donate:{pet['id']}"},
+            ],
+            [
+                {"text": "⬅️ Назад", "callback_data": f"browse:{(idx - 1) % len(items)}"},
+                {"text": "➡️ Следующий", "callback_data": f"browse:{(idx + 1) % len(items)}"},
+            ],
+            [{"text": "📋 Главное меню", "callback_data": "menu"}],
+        ]
+    }
+
+    photo_path = None
+    img_url = pet.get("image_url") or ""
+    if img_url.startswith("/static/"):
+        candidate = ROOT / "app" / img_url.lstrip("/")
+        if candidate.exists():
+            photo_path = candidate
+
+    if photo_path is not None:
+        try:
+            with photo_path.open("rb") as f:
+                client.post(
+                    f"{TG_API}/sendPhoto",
+                    data={
+                        "chat_id": str(chat_id),
+                        "caption": text,
+                        "parse_mode": "HTML",
+                        "reply_markup": json.dumps(markup, ensure_ascii=False),
+                    },
+                    files={"photo": (photo_path.name, f, "image/jpeg")},
+                    timeout=30.0,
+                )
+            return
+        except Exception as exc:
+            print(f"[send_pet_card] photo: {exc}", file=sys.stderr)
+    tg("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML", reply_markup=markup)
+
+
+def send_charity_report(chat_id: int) -> None:
+    try:
+        s = client.get(f"{API_BASE}/api/charity/summary", timeout=10.0).json()
+    except Exception:
+        tg("sendMessage", chat_id=chat_id, text="⚠️ Не удалось загрузить отчёт.")
+        return
+    cats = "\n".join(
+        f"• {esc(c['category'])}: собрано <b>{c['donated']:.0f}</b> / потрачено <b>{c['spent']:.0f} BYN</b>"
+        for c in s.get("by_category", [])
+    )
+    totals = s.get("platform_totals", {})
+    text = (
+        f"📊 <b>Честный отчёт «Дай Лапу»</b>\n\n"
+        f"💚 Собрано всего: <b>{s['total_donated']:.0f} BYN</b> ({s['donations_count']} переводов)\n"
+        f"🧾 Потрачено с чеками: <b>{s['total_spent']:.0f} BYN</b> ({s['expenses_count']} расходов)\n"
+        f"💰 Остаток в фонде: <b>{s['balance']:.0f} BYN</b>\n\n"
+        f"<b>По категориям:</b>\n{cats}\n\n"
+        f"🐾 Питомцев в каталоге: <b>{totals.get('pets_count', 0)}</b> · Мэтчей: <b>{totals.get('matched_count', 0)}</b>"
+    )
+    account, _, _, _ = get_profile(chat_id)
+    tg("sendMessage", chat_id=chat_id, text=text, parse_mode="HTML",
+       reply_markup=main_menu_keyboard(include_preferences=True, account=account))
 
 
 # ---------------- Catalog & pet card ----------------
@@ -310,7 +540,7 @@ def show_pet(chat_id: int, msg_id, pet_id: str):
         f"Описание: {esc(p.get('description'))}",
     ]
     rows = [
-        [btn("💝 Донат питомцу", f"donate:{pet_id}"), btn("✏️ Изменить", f"edit:{pet_id}")],
+        [btn("💝 Донат питомцу", f"qdonate:{pet_id}"), btn("✏️ Изменить", f"edit:{pet_id}")],
         [btn("🗑 Удалить", f"del:{pet_id}"), btn("📱 Свайп в ленте", "m:feed")],
         [btn("🐾 Каталог", "cf:refresh"), btn("🏠 Меню", "menu")],
     ]
@@ -1083,18 +1313,65 @@ def show_health(chat_id: int, msg_id=None):
 
 # ---------------- Callback router ----------------
 
-def handle_callback(chat_id: int, msg_id, raw: str, cb_id: str):
+def handle_callback(chat_id: int, msg_id, raw: str, cb_id: str, user_name: str = "Гость Telegram"):
     answer_cb(cb_id)
+    SUBSCRIBED_CHATS.add(chat_id)
     s = sess(chat_id)
     parts = raw.split(":")
     p = parts[0]
 
+    # --- prod-like main bot callbacks ---
     if p == "menu":
         clear_transient(s)
-        return show_menu(chat_id, msg_id)
+        return show_main_menu(chat_id, msg_id)
+    if p == "preferences":
+        clear_transient(s)
+        registration(chat_id, "/settings")
+        return
+    if p == "browse":
+        try:
+            idx = int(parts[1])
+        except (IndexError, ValueError):
+            idx = 0
+        send_pet_card(chat_id, idx)
+        return
+    if p == "newest":
+        send_pet_card(chat_id, 0)
+        return
+    if p == "charity":
+        send_charity_report(chat_id)
+        return
+    if p == "adopt":
+        pet_id = parts[1] if len(parts) > 1 else ""
+        data, status = api(s, "POST", "/api/swipe", payload={"user_id": f"tg_{chat_id}", "pet_id": pet_id, "action": "like"})
+        reply = data.get("match_message") if isinstance(data, dict) and status == 200 else api_err(data, status)
+        tg("sendMessage", chat_id=chat_id,
+           text=f"🏠 <b>Заявка «Забрать в семью» отправлена!</b>\n{esc(reply or 'Приют получил ваш отклик и свяжется с вами.')}",
+           parse_mode="HTML", reply_markup=main_menu_keyboard(include_preferences=True, account=get_profile(chat_id)[0]))
+        return
+    if p == "donate":
+        pet_id = parts[1] if len(parts) > 1 else ""
+        data, status = api(s, "POST", "/api/donations", payload={
+            "pet_id": pet_id,
+            "donor_name": f"{user_name} (Telegram)",
+            "amount": 25.0,
+            "category": "Корм",
+            "comment": f"Помощь из Telegram-бота @{BOT_USERNAME}",
+        })
+        if status != 200:
+            tg("sendMessage", chat_id=chat_id, text="⚠️ " + esc(api_err(data, status)), parse_mode="HTML")
+            return
+        total = (data.get("charity_summary") or {}).get("total_donated", 0)
+        tg("sendMessage", chat_id=chat_id,
+           text=(f"💝 Спасибо, <b>{esc(user_name)}</b>! Пожертвование <b>25 BYN</b> сохранено в БД.\n"
+                 f"Общий сбор платформы: <b>{total:.0f} BYN</b>."),
+           parse_mode="HTML", reply_markup=main_menu_keyboard(include_preferences=True, account=get_profile(chat_id)[0]))
+        return
+
     if p == "m":
         clear_transient(s)
         section = parts[1] if len(parts) > 1 else ""
+        if section == "qa": return show_menu(chat_id, msg_id)
         if section == "catalog": return show_catalog(chat_id, msg_id)
         if section == "feed": return open_feed(chat_id, msg_id)
         if section == "profile": return show_profile(chat_id, msg_id)
@@ -1187,7 +1464,7 @@ def handle_callback(chat_id: int, msg_id, raw: str, cb_id: str):
         return update_profile_field(chat_id, msg_id, field, cycle_value(PROFILE_CYCLES[field], cur))
 
     # --- donations & expenses ---
-    if p == "donate":
+    if p == "qdonate":
         pet_id = parts[1]
         pet_name = None
         pdata, pst = api(s, "GET", f"/api/pets/{pet_id}")
@@ -1453,9 +1730,13 @@ def handle_wizard_text(chat_id: int, msg_id, text: str):
 
 HELP_TEXT = (
     "🧪 <b>QA-бот «Дай Лапу»</b>\n"
-    "Позволяет проверить все функции приложения из Telegram.\n\n"
+    "Работает как основной бот приложения и позволяет проверить все функции из Telegram.\n\n"
     "Команды:\n"
-    "/start, /menu — главное меню разделов\n"
+    "/start, /menu — главное меню (как в основном боте)\n"
+    "/settings — изменить предпочтения (вид и город)\n"
+    "/pets — карточки питомцев\n"
+    "/report — честный отчёт сборов\n"
+    "/qa — QA-панель со всеми функциями API\n"
     "/cancel — отменить текущий ввод/мастер\n"
     "/id — показать chat_id\n"
     "/help — эта справка\n\n"
@@ -1464,6 +1745,7 @@ HELP_TEXT = (
 
 
 def handle_text(chat_id: int, msg: dict):
+    SUBSCRIBED_CHATS.add(chat_id)
     s = sess(chat_id)
     text = (msg.get("text") or "").strip()
     msg_id = msg.get("message_id")
@@ -1471,13 +1753,28 @@ def handle_text(chat_id: int, msg: dict):
         return send(chat_id, "Поддерживаются текстовые сообщения и кнопки. /menu", kb([[btn("🏠 Меню", "menu")]]))
     if text.startswith("/"):
         cmd = text.split()[0].split("@")[0].lower()
-        if cmd in ("/start", "/menu"):
+        if cmd in ("/start", "/settings"):
+            clear_transient(s)
+            registration(chat_id, text)
+            return
+        if cmd == "/menu":
+            clear_transient(s)
+            return show_main_menu(chat_id)
+        if cmd == "/qa":
             clear_transient(s)
             return show_menu(chat_id)
+        if cmd == "/pets":
+            clear_transient(s)
+            send_pet_card(chat_id, 0)
+            return
+        if cmd == "/report":
+            clear_transient(s)
+            send_charity_report(chat_id)
+            return
         if cmd == "/cancel":
             clear_transient(s)
             send(chat_id, "Отменено.")
-            return show_menu(chat_id)
+            return show_main_menu(chat_id)
         if cmd == "/id":
             return send(chat_id, f"chat_id: <code>{chat_id}</code>")
         if cmd == "/help":
@@ -1487,7 +1784,11 @@ def handle_text(chat_id: int, msg: dict):
         return handle_wizard_text(chat_id, msg_id, text)
     if s.get("await"):
         return handle_await_text(chat_id, None, text)
-    return send(chat_id, "Выбери раздел в меню /menu.", kb([[btn("🏠 Меню", "menu")]]))
+    if registration(chat_id, text):
+        return
+    account, _, _, _ = get_profile(chat_id)
+    return send(chat_id, "Выбери действие в меню ниже 👇",
+                main_menu_keyboard(include_preferences=True, account=account))
 
 
 # ---------------- Polling loop ----------------
@@ -1499,7 +1800,8 @@ def handle_update(update: dict) -> None:
         chat_id = (msg.get("chat") or {}).get("id")
         if chat_id is None:
             return
-        handle_callback(chat_id, msg.get("message_id"), cq.get("data") or "", cq.get("id"))
+        user_name = (cq.get("from") or {}).get("first_name") or "Гость Telegram"
+        handle_callback(chat_id, msg.get("message_id"), cq.get("data") or "", cq.get("id"), user_name)
         return
     if "message" in update:
         msg = update["message"]
@@ -1509,15 +1811,75 @@ def handle_update(update: dict) -> None:
         handle_text(chat["id"], msg)
 
 
+def setup_bot_profile() -> None:
+    tg("setMyCommands", commands=[
+        {"command": "start", "description": "🚀 Запустить бота и открыть меню"},
+        {"command": "menu", "description": "🏠 Главное меню"},
+        {"command": "settings", "description": "⚙️ Изменить предпочтения"},
+        {"command": "pets", "description": "🐾 Смотреть питомцев"},
+        {"command": "report", "description": "📊 Честный отчёт сборов"},
+        {"command": "qa", "description": "🧪 QA-панель: все функции API"},
+        {"command": "cancel", "description": "❌ Отменить текущий ввод"},
+        {"command": "id", "description": "🆔 Показать chat_id"},
+        {"command": "help", "description": "ℹ️ Справка"},
+    ])
+    if WEBAPP_URL.startswith("https://"):
+        try:
+            url = app_url(WEBAPP_URL)
+        except ValueError:
+            url = ""
+        if url:
+            button = {"text": "🐾 Открыть «Дай Лапу»", "web_app": {"url": url}}
+            res = tg("setChatMenuButton", menu_button={"type": "web_app", **button})
+            if not res.get("ok"):
+                print("[tg] setChatMenuButton:", res.get("description"), file=sys.stderr)
+            return
+    tg("setChatMenuButton", menu_button={"type": "commands"})
+
+
+def notify_new_pets() -> None:
+    if not SUBSCRIBED_CHATS or not PET_IDS_READY:
+        return
+    try:
+        cur_pets = client.get(f"{API_BASE}/api/pets", timeout=10.0).json().get("items", [])
+    except Exception:
+        return
+    for row in cur_pets:
+        p = row["pet"]
+        if p["id"] in KNOWN_PET_IDS:
+            continue
+        KNOWN_PET_IDS.add(p["id"])
+        for cid in list(SUBSCRIBED_CHATS):
+            tg("sendMessage", chat_id=cid,
+               text=(f"🆕 <b>Новый питомец в приюте!</b>\n"
+                     f"🐾 <b>{esc(p['name'])}</b> ({fmt_age(p['age_months'])}, {esc(p['city'])})\n"
+                     f"🏠 {esc(p['shelter_name'])}\n\n{esc(p['description'])}"),
+               parse_mode="HTML",
+               reply_markup={"inline_keyboard": [[
+                   {"text": "🏠 Забрать в семью", "callback_data": f"adopt:{p['id']}"},
+                   {"text": "💝 Помочь 25 BYN", "callback_data": f"donate:{p['id']}"},
+               ]]})
+
+
 def run() -> None:
+    global BOT_USERNAME, PET_IDS_READY
     me = tg("getMe")
     if not me.get("ok"):
         print("ERROR: Telegram API:", me.get("description"), file=sys.stderr)
         sys.exit(1)
     username = (me.get("result") or {}).get("username")
-    print(f"QA-бот запущен: @{username} → API {API_BASE}", flush=True)
+    BOT_USERNAME = username or BOT_USERNAME
+    print(f"QA-бот запущен: @{BOT_USERNAME} → API {API_BASE} · WEBAPP_URL {WEBAPP_URL}", flush=True)
     tg("deleteWebhook")
+    setup_bot_profile()
+    try:
+        init_pets = client.get(f"{API_BASE}/api/pets", timeout=10.0).json().get("items", [])
+        KNOWN_PET_IDS.update(item["pet"]["id"] for item in init_pets)
+        PET_IDS_READY = True
+    except Exception as exc:
+        print(f"[init] pets: {exc}", file=sys.stderr)
     offset = 0
+    last_poll_pets = time.time()
     while True:
         try:
             data = tg("getUpdates", offset=offset, timeout=25, allowed_updates=["message", "callback_query"])
@@ -1531,6 +1893,12 @@ def run() -> None:
                     handle_update(update)
                 except Exception as exc:  # keep bot alive on handler errors
                     print(f"[handler] update {update.get('update_id')}: {exc}", file=sys.stderr)
+            if (time.time() - last_poll_pets) >= 8.0:
+                last_poll_pets = time.time()
+                try:
+                    notify_new_pets()
+                except Exception as exc:
+                    print(f"[notify] {exc}", file=sys.stderr)
         except KeyboardInterrupt:
             break
         except Exception as exc:
