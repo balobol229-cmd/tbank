@@ -2319,6 +2319,101 @@ body.mini-app[data-mini-theme="dark"] {
 .mini-app[data-mini-theme="dark"] :is(.demo-role-btn, .btn-secondary, .mode-btn) { background: var(--surface-soft); color: var(--text); }
 .mini-app[data-mini-theme="dark"] #mini-roles [data-role="user"] { background: #16483d; }
 .mini-app[data-mini-theme="dark"] .pet-health-alert { background: #483228; color: #ffd2be; border-color: #785345; }
+
+/* Высокий контраст текста, чипов и кнопок в тёмной теме */
+.mini-app[data-mini-theme="dark"] .pet-desc,
+.mini-app[data-mini-theme="dark"] .pet-body,
+.mini-app[data-mini-theme="dark"] .catalog-desc,
+.mini-app[data-mini-theme="dark"] .app-adopter-box,
+.mini-app[data-mini-theme="dark"] .portrait-narrative,
+.mini-app[data-mini-theme="dark"] .panel-box,
+.mini-app[data-mini-theme="dark"] .modal-card {
+  color: #eef6f2;
+}
+
+.mini-app[data-mini-theme="dark"] .pet-meta,
+.mini-app[data-mini-theme="dark"] .pet-footer-meta,
+.mini-app[data-mini-theme="dark"] .reasons-title,
+.mini-app[data-mini-theme="dark"] .sub-title,
+.mini-app[data-mini-theme="dark"] .muted,
+.mini-app[data-mini-theme="dark"] .score-hint,
+.mini-app[data-mini-theme="dark"] .catalog-shelter {
+  color: #bfd3c9;
+}
+
+.mini-app[data-mini-theme="dark"] .reason-chip {
+  background: rgba(45, 212, 191, 0.16);
+  color: #ccfbf1;
+  border: 1px solid rgba(94, 234, 212, 0.35);
+}
+
+.mini-app[data-mini-theme="dark"] .warning-chip {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fecaca;
+  border: 1px solid rgba(252, 165, 165, 0.35);
+}
+
+.mini-app[data-mini-theme="dark"] .preset-chip {
+  background: #2b3a3a;
+  color: #eef6f2;
+  border-color: #48605f;
+}
+
+.mini-app[data-mini-theme="dark"] .preset-chip:hover,
+.mini-app[data-mini-theme="dark"] .donate-preset-btn.active {
+  background: #17997c;
+  color: #ffffff;
+  border-color: #2dd4bf;
+}
+
+.mini-app[data-mini-theme="dark"] .badge-pill,
+.mini-app[data-mini-theme="dark"] .match-pill,
+.mini-app[data-mini-theme="dark"] .slot-badge {
+  background: #17473c;
+  color: #a7f3d0;
+  border: 1px solid rgba(94, 234, 212, 0.3);
+}
+
+.mini-app[data-mini-theme="dark"] .app-status-pill.pending,
+.mini-app[data-mini-theme="dark"] .match-tag.pending {
+  background: #4a3714;
+  color: #fde68a;
+}
+
+.mini-app[data-mini-theme="dark"] .app-status-pill.matched,
+.mini-app[data-mini-theme="dark"] .match-tag {
+  background: #14453a;
+  color: #ccfbf1;
+}
+
+.mini-app[data-mini-theme="dark"] .app-status-pill.rejected,
+.mini-app[data-mini-theme="dark"] .match-tag.rejected,
+.mini-app[data-mini-theme="dark"] .btn-danger {
+  background: #4c2320;
+  color: #fecaca;
+  border-color: #7f3832;
+}
+
+.mini-app[data-mini-theme="dark"] .match-tag.help {
+  background: #1e3a4c;
+  color: #bae6fd;
+}
+
+.mini-app[data-mini-theme="dark"] .btn-primary {
+  background: #16987a;
+  color: #ffffff;
+}
+
+.mini-app[data-mini-theme="dark"] .mode-btn.active {
+  background: #16987a;
+  color: #ffffff;
+}
+
+.mini-app[data-mini-theme="dark"] .checkbox-pill {
+  background: var(--surface-soft);
+  color: #eef6f2;
+  border-color: var(--border);
+}
 @media (max-height: 580px) {
   .mini-app .fullscreen-swiper .pet-hero { flex-basis: 52%; }
 }
