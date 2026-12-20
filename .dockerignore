@@ -1,0 +1,11 @@
+.git
+.gitignore
+.pytest_cache
+__pycache__
+DayLapu.Api/bin
+DayLapu.Api/obj
+data/*.db
+data/*.db-*
+notebooks
+tests
+*.pyc
