@@ -52,7 +52,8 @@ def main_menu_keyboard() -> dict:
         ],
     ]
     if WEBAPP_URL.startswith("https://"):
-        rows.append([{"text": "🌐 Открыть платформу «Дай Лапу»", "url": WEBAPP_URL}])
+        mini_url = f"{WEBAPP_URL.rstrip('/')}/?mini=1"
+        rows.append([{"text": "🐾 Открыть Mini App «Дай Лапу»", "web_app": {"url": mini_url}}])
     return {"inline_keyboard": rows}
 
 

@@ -2393,7 +2393,7 @@ async function enterMiniApp() {
   dialog.oncancel = event => event.preventDefault();
   document.body.classList.add("mini-app");
   const themeKey = "daylapu_mini_theme";
-  const defaultTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  const defaultTheme = "dark";
   applyMiniTheme(localStorage.getItem(themeKey) || defaultTheme);
   dialog.showModal();
   document.querySelectorAll("button[data-mini-theme]").forEach(button => {
