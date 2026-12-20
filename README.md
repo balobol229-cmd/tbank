@@ -191,33 +191,41 @@ flowchart LR
 
 ## Инструкция по запуску
 
-### Вариант 1. Локальный запуск `.NET 10` (рекомендуется для жюри)
+### Вариант 1. Локальный запуск на `localhost:8000` через `.NET 10` (Windows / macOS / Linux)
 
 **Требования:** [.NET SDK 10.0](https://dotnet.microsoft.com/) (проверка: `dotnet --version`).
 
-```powershell
-dotnet run --project DayLapu.Api\DayLapu.Api.csproj --urls http://127.0.0.1:8000
+```bash
+git clone https://github.com/balobol229-cmd/tbank.git
+cd tbank
+dotnet run --project DayLapu.Api/DayLapu.Api.csproj --urls http://127.0.0.1:8000
 ```
 
 Откройте в браузере **`http://127.0.0.1:8000`**.
-База данных `data/daylapu.db` создаётся и заполняется стартовыми данными автоматически при первом старте.
+База данных SQLite (`data/daylapu.db`) создаётся и заполняется стартовыми данными автоматически при первом запуске (36 питомцев, 3 демо-аккаунта, стартовые сборы и чеки расходов).
 
-*Для демонстрации с телефона в одной Wi-Fi сети:*
-```powershell
-dotnet run --project DayLapu.Api\DayLapu.Api.csproj --urls http://0.0.0.0:8000
+*Для проверки с телефона в одной Wi-Fi сети:*
+```bash
+dotnet run --project DayLapu.Api/DayLapu.Api.csproj --urls http://0.0.0.0:8000
 ```
 и откройте с телефона `http://<IP-вашего-ноутбука>:8000`.
 
-### Вариант 2. Запуск в Docker + публичный HTTPS-туннель (Cloudflare Tunnel)
+### Вариант 2. Запуск на `localhost:8000` в Docker Desktop (+ Cloudflare HTTPS-туннель)
 
-```powershell
+Если .NET SDK не установлен, достаточно Docker Desktop:
+
+```bash
 docker compose up -d --build
 ```
 
-Получить публичный HTTPS-адрес (`https://*.trycloudflare.com`) для открытия с любого телефона или вебхука:
-```powershell
-Invoke-RestMethod http://127.0.0.1:2000/quicktunnel
-```
+- Сайт и API сразу доступны локально на **`http://127.0.0.1:8000`** (SQLite сохраняется в volume `daylapu_data` и переживает `docker compose restart`).
+- Публичный HTTPS-адрес (`https://*.trycloudflare.com`) можно получить командой:
+  - PowerShell: `Invoke-RestMethod http://127.0.0.1:2000/quicktunnel`
+  - macOS/Linux: `curl http://127.0.0.1:2000/quicktunnel`
+
+### Постоянный развёрнутый демо-стенд (HTTPS, автодеплой из `main`)
+
+- **`https://daylapu.45.91.248.78.sslip.io:9443`** (обновляется автоматически через GitHub Actions при пуше в `main`).
 
 ### Вариант 3. Запуск Telegram-бота и Telegram Mini App (опционально)
 
@@ -242,8 +250,8 @@ python mini_bot.py
 
 Сначала соберите `.NET`-библиотеку (её используют сквозные тесты), затем запустите `pytest`:
 
-```powershell
-dotnet build DayLapu.Api\DayLapu.Api.csproj
+```bash
+dotnet build DayLapu.Api/DayLapu.Api.csproj
 pip install -r requirements.txt pytest httpx
 pytest -v
 ```
