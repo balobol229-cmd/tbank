@@ -612,7 +612,7 @@ async function performSwipe(action, fromDrag = false) {
     state.opennessEffective = data.openness_effective;
     state.sessionStats = data.session_stats;
     state.tasteInsights = data.taste_insights || [];
-    updateSessionStats();
+    renderSessionStats();
 
     if (action === "like") {
       showToast(`⏳ Отклик отправлен хозяину ${item.pet.name}!`);
