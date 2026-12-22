@@ -249,21 +249,6 @@ docker compose up -d --build
   - PowerShell: `Invoke-RestMethod http://127.0.0.1:2000/quicktunnel`
   - macOS/Linux: `curl http://127.0.0.1:2000/quicktunnel`
 
-### Постоянный развёрнутый демо-стенд (HTTPS, автодеплой из `main`)
-
-- **`https://daylapu.45.91.248.78.sslip.io:9443`** (обновляется автоматически через GitHub Actions при пуше в `main`).
-
-### Вариант 3. Запуск Telegram-бота и Telegram Mini App (опционально)
-
-Обычный бот работает поверх запущенного `.NET`-сервера (порт `8000`) через long-polling — публичный домен не обязателен:
-
-```powershell
-pip install httpx
-Copy-Item .env.example .env
-# Впишите TELEGRAM_BOT_TOKEN в .env (файл в .gitignore, в git не попадает)
-python telegram_bot.py
-```
-
 Для запуска **Telegram Mini App** (`?mini=1` с выбором роли и персональной историей свайпов на каждого Telegram-пользователя) укажите в `.env` публичный HTTPS-адрес `WEBAPP_URL` (например, из Cloudflare Tunnel) и отдельный `MINI_BOT_TOKEN`, затем запустите:
 
 ```powershell
