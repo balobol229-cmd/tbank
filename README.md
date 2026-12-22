@@ -4,7 +4,7 @@
 
 ## Оглавление
 
-1. [Скриншоты приложения](#скриншоты-приложения)
+1. [Скриншоты приложения (Telegram Mini App)](#скриншоты-приложения-telegram-mini-app)
 2. [В чём суть задачи](#в-чём-суть-задачи)
 3. [Архитектура и сквозной сценарий](#архитектура-и-сквозной-сценарий)
 4. [ML-модели и Fair-AI ранжирование](#ml-модели-и-fair-ai-ранжирование)
@@ -17,27 +17,25 @@
 
 ---
 
-## Скриншоты приложения
+## Скриншоты приложения (Telegram Mini App)
 
 <table>
   <tr>
-    <td width="68%" align="center">
-      <b>Полноэкранный Fair-AI свайпер и живой ML-инспектор</b><br/><br/>
-      <img src="artifacts/screenshots/01_swiper_ml.png" alt="Fair-AI свайпер и ML-инспектор" width="100%"/>
+    <td width="25%" align="center">
+      <b>Главная (Mini App)</b><br/><br/>
+      <img src="artifacts/screenshots/01_mini_home.png" alt="Главная Telegram Mini App Дай Лапу" width="100%"/>
     </td>
-    <td width="32%" align="center">
-      <b>Мобильный вид (100dvh)</b><br/><br/>
-      <img src="artifacts/screenshots/02_swiper_mobile.png" alt="Мобильный свайпер Дай Лапу" width="100%"/>
+    <td width="25%" align="center">
+      <b>Fair-AI свайпер</b><br/><br/>
+      <img src="artifacts/screenshots/02_mini_swiper.png" alt="Fair-AI свайпер в Telegram Mini App" width="100%"/>
     </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <b>Каталог питомцев с фильтрами и прогрессом сборов</b><br/><br/>
-      <img src="artifacts/screenshots/03_catalog.png" alt="Каталог питомцев приютов" width="100%"/>
+    <td width="25%" align="center">
+      <b>Каталог и фильтры</b><br/><br/>
+      <img src="artifacts/screenshots/03_mini_catalog.png" alt="Каталог питомцев в Telegram Mini App" width="100%"/>
     </td>
-    <td align="center">
-      <b>Прозрачный отчёт благотворительности</b><br/><br/>
-      <img src="artifacts/screenshots/04_charity_report.png" alt="Прозрачный отчёт благотворительности" width="100%"/>
+    <td width="25%" align="center">
+      <b>Кабинет приюта (ML)</b><br/><br/>
+      <img src="artifacts/screenshots/04_mini_cabinet.png" alt="Кабинет приюта с ML-совместимостью" width="100%"/>
     </td>
   </tr>
 </table>
